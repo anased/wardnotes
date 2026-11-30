@@ -131,7 +131,7 @@ describe('buildGuide', () => {
   });
 
   it.each([
-    [10, '10 to 15 facts', 'quick read', 'up to 4 key numbers'],
+    [10, '15 to 25 facts', 'Only the map is short', 'up to 8 key numbers'],
     [45, '25 to 40 facts', 'close read', 'up to 12 key numbers'],
   ] as const)('sizes a %d-minute guide', async (budget, factsAsk, focus, stats) => {
     mockGenerate.mockResolvedValueOnce(ok('articleFacts', GOOD_FACTS)).mockResolvedValueOnce(

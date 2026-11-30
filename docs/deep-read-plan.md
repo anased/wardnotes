@@ -191,7 +191,7 @@ As built:
 ### Phase 3: 10- and 45-minute budgets, resume across sittings — built
 
 No migration needed (uses `article_reads.progress`). As built:
-- The guide card offers 10, 20 or 45 minutes. Each length changes the number of facts, stops, key numbers and rounds questions, and what the stops focus on (`BUDGET_FOCUS` in `src/lib/articles/guide.ts`). Every length costs 1 AI-assist credit. An article with a guide can get a guide of another length; the newest one is shown.
+- The guide card offers 10, 20 or 45 minutes. A shorter guide shortens the reading map, not the analysis: 10 and 20 minutes get the same facts, key numbers, appraisal and rounds questions, and differ only in the map (2–4 stops vs 3–6). 45 minutes reads further, with more facts, stops, key numbers and questions. See `BUDGET_FOCUS` in `src/lib/articles/guide.ts`. (Changed after a 10-minute guide came out too shallow; adds about $0.04 per 10-minute guide.) Every length costs 1 AI-assist credit. An article with a guide can get a guide of another length; the newest one is shown.
 - `progress` is `{guideId, step, totalSteps, stepTitle, quizAnswers, updatedAt}`, saved on every stop change and quiz answer, and restored when the article is reopened (only if it belongs to the guide being shown).
 - "Continue reading" shows on the Reading inbox and the Home dashboard (articles with status Reading and saved progress, most recent first); inbox rows show "Stop 2 of 5 · …". Answering the whole quiz offers **Mark as done**.
 

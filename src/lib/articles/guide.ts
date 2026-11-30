@@ -47,14 +47,17 @@ export interface GuideArticle {
 /** Careful reading speed used to size the map (words per minute). */
 const WORDS_PER_MINUTE = 180;
 
-const FACT_TARGET: Record<GuideBudget, string> = { 10: '10 to 15', 20: '15 to 25', 45: '25 to 40' };
+// A shorter guide shortens the reading map, not the analysis: 10 and 20 minutes get the
+// same facts, key numbers, appraisal and questions. 45 minutes reads further, so its map
+// and the facts behind it go deeper.
+const FACT_TARGET: Record<GuideBudget, string> = { 10: '15 to 25', 20: '15 to 25', 45: '25 to 40' };
 const STEP_TARGET: Record<GuideBudget, string> = { 10: '2 to 4', 20: '3 to 6', 45: '5 to 9' };
-const STATS_MAX: Record<GuideBudget, number> = { 10: 4, 20: 8, 45: 12 };
-const QA_TARGET: Record<GuideBudget, string> = { 10: '2 to 3', 20: '3 to 6', 45: '5 to 8' };
+const STATS_MAX: Record<GuideBudget, number> = { 10: 8, 20: 8, 45: 12 };
+const QA_TARGET: Record<GuideBudget, string> = { 10: '3 to 6', 20: '3 to 6', 45: '5 to 8' };
 
 /** How deep each length goes: what a stop list of that size should cover. */
 export const BUDGET_FOCUS: Record<GuideBudget, string> = {
-  10: 'This is a quick read: cover only what the reader needs to know the answer and whether to trust it. Usually that is the primary result (with its table, if there is one) and the single most important limitation. Keep each look_for to one sentence.',
+  10: 'The reader has little time, so the map is short: pick the few places that carry the answer and show whether to trust it, usually the primary result (with its table or figure, if there is one) and the most important limitation; for a review, its core ideas and key recommendations. Only the map is short: write the key numbers, appraisal and questions as fully as for a longer read.',
   20: 'Lead with what matters most: for a trial, usually the design and population in the methods, the primary result and its table, then the limitations in the discussion. Skip what the reader doesn\'t need.',
   45: 'This is a close read. As well as the primary result and limitations, cover the methods in detail (allocation or selection, blinding, outcome definitions, statistical analysis), secondary and safety outcomes, subgroups, and how the authors place their findings against earlier work. For a review, walk through each main section.',
 };

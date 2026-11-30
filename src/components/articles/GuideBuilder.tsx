@@ -7,7 +7,7 @@ import { requestGuide } from '@/lib/supabase/articleReads';
 import { GUIDE_BUDGETS, type ArticleGuide, type GuideBudget } from '@/lib/articles/types';
 
 const BUDGET_HINTS: Record<GuideBudget, string> = {
-  10: 'The answer and whether to trust it',
+  10: 'Short reading plan, same full analysis',
   20: 'Design, main result and limitations',
   45: 'A close read: methods, secondary results, subgroups',
 };
