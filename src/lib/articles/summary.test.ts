@@ -33,8 +33,6 @@ function setup(cached: CachedArticle | null, overrides: Partial<ArticleSummaryDe
   const cache: ArticleCache = {
     get: jest.fn().mockResolvedValue(cached),
     put: jest.fn().mockResolvedValue(undefined),
-    getFullText: jest.fn(),
-    putFullText: jest.fn(),
   };
   const deps = {
     cache,

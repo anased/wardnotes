@@ -32,12 +32,12 @@ describe('getTaskModel', () => {
     });
   });
 
-  it('runs the Deep Read facts step on Sonnet at low effort', () => {
-    expect(getTaskModel('articleFacts')).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', fallback: undefined });
+  it('runs Deep Read highlights on Sonnet at medium effort', () => {
+    expect(getTaskModel('articleHighlights')).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium', fallback: undefined });
   });
 
   it('keeps the current model for other tasks', () => {
-    for (const task of ['flashcardGeneration', 'clinicalQuestion', 'noteImprovement', 'articleGuide'] as const) {
+    for (const task of ['flashcardGeneration', 'clinicalQuestion', 'noteImprovement'] as const) {
       expect(getTaskModel(task).model).toBe('claude-opus-5-5');
     }
   });

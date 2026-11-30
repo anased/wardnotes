@@ -1,7 +1,8 @@
 // src/lib/articles/pdf.ts
-// Text from a PDF, split into sections. Server-side only.
+// Text from a PDF, page by page. Server-side only.
+// The reader shows the PDF itself; this text is what the AI reads to choose highlights,
+// and its quotes are matched back onto the rendered pages.
 import { extractText, getDocumentProxy } from 'unpdf';
-import { splitPdfSections, textLength, type ArticleSection } from './sections';
 
 /** User-facing message for a PDF with no readable text (see docs/deep-read-plan.md). */
 export const SCANNED_PDF_MESSAGE =
@@ -49,11 +50,14 @@ export async function extractPdfPages(bytes: Uint8Array): Promise<string[]> {
   }
 }
 
-/** Sections of a PDF; throws ScannedPdfError when it has no usable text. */
-export async function pdfToSections(bytes: Uint8Array): Promise<ArticleSection[]> {
+/** Characters of real text, ignoring whitespace. */
+export function textLength(pages: string[]): number {
+  return pages.reduce((n, p) => n + p.replace(/\s/g, '').length, 0);
+}
+
+/** Text of each page; throws ScannedPdfError when the PDF has no usable text layer. */
+export async function pdfToPages(bytes: Uint8Array): Promise<string[]> {
   const pages = await extractPdfPages(bytes);
   if (looksScanned(pages)) throw new ScannedPdfError();
-  const sections = splitPdfSections(pages);
-  if (sections.length === 0) throw new ScannedPdfError();
-  return sections;
+  return pages.map((p) => p.replace(/[ \t]+/g, ' ').trim());
 }

@@ -163,3 +163,10 @@
 .ProseMirror li p {
   @apply inline;
 }
+/* Deep Read PDF reader: the selectable text layer sits above the highlight boxes. */
+.wn-reader .react-pdf__Page {
+  position: relative;
+}
+.wn-reader .textLayer {
+  z-index: 2;
+}

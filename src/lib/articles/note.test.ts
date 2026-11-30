@@ -1,59 +1,54 @@
-import { buildSummaryNoteContent, guideToCards } from './note';
-import type { ArticleRead, GuideContent } from './types';
+import { annotationLabel, annotationsForNote, buildSummaryNoteContent } from './note';
+import type { Annotation, ArticleRead } from './types';
 
 const ARTICLE = {
   id: 'a1',
-  title: 'POINT',
-  journal: 'NEJM',
-  year: 2018,
-  pmid: '29766750',
-  doi: '10.1056/NEJMoa1800410',
-  study_kind: 'rct',
-  primer: {
-    question: 'Does DAPT help?',
-    bottomLine: 'Fewer events (5.0% vs 6.5%).',
-    verdict: 'read',
-    verdictReason: 'Big RCT.',
-    minutes: 25,
-    abstractOnly: true,
-    droppedSentences: 0,
-    model: 'm',
-    createdAt: '',
+  title: 'Stroke in Children',
+  journal: 'Continuum',
+  year: 2026,
+  pmid: '42233825',
+  doi: '10.1212/x',
+  study_kind: 'review',
+  primer: { bottomLine: 'Primer line.' },
+  reader_note: {
+    summary: 'A review of stroke in the young.',
+    keyPoints: ['Dissection is common under 50.'],
+    mainCaveat: 'Narrative review.',
+    practiceImplication: 'Think of dissection.',
+    removed: 0,
   },
 } as unknown as ArticleRead;
 
-const GUIDE: GuideContent = {
-  steps: [],
-  stats: [{ label: 'HR', value: '0.75', meaning: 'Fewer events.', factId: 'f1' }],
-  appraisal: { strengths: [{ text: 'Randomised.', factIds: [] }], weaknesses: [], biasRisk: 'low', biasReason: 'Blinded.' },
-  qa: [{ question: 'What was the HR?', answer: '0.75', factIds: [] }],
-  quiz: [
-    { question: 'Event rate?', options: ['5.0%', '9%'], answerIndex: 0, explanation: '5.0% vs 6.5%.', factId: null },
-    { question: 'what was the hr?', options: ['a', 'b'], answerIndex: 1, explanation: 'dup', factId: null },
-  ],
-  removed: 0,
-};
+const ann = (p: Partial<Annotation>): Annotation =>
+  ({ id: 'x', source: 'user', kind: 'highlight', page: 1, quote: 'q', note: null, question: null, answer: null, created_at: '2026-11-30', ...p }) as Annotation;
 
 describe('buildSummaryNoteContent', () => {
-  it('includes the primer, key numbers, appraisal and source links', () => {
-    const json = JSON.stringify(buildSummaryNoteContent(ARTICLE, GUIDE));
-    for (const s of ['Bottom line', 'Fewer events (5.0% vs 6.5%).', 'Key numbers', 'HR: ', 'Strengths', 'Risk of bias: ', 'Low. Blinded.', 'https://pubmed.ncbi.nlm.nih.gov/29766750/', 'https://doi.org/10.1056/NEJMoa1800410']) {
+  it('has the AI summary, my highlights with pages and notes, questions, and source links', () => {
+    const json = JSON.stringify(
+      buildSummaryNoteContent(ARTICLE, [
+        ann({ page: 3, quote: 'Birth trauma is not a risk factor', note: 'Myth' }),
+        ann({ source: 'ai', kind: 'core_idea', quote: 'AI only' }),
+        ann({ source: 'ai', kind: 'caveat', quote: 'AI with question', question: 'Why?', answer: 'Because.' }),
+      ])
+    );
+    for (const s of ['Summary', 'A review of stroke in the young.', 'Key points', 'Main caveat: ', 'My highlights', '“Birth trauma is not a risk factor”', '(p. 3)', ' — Myth', 'Questions', 'Why?', 'Because.', 'https://pubmed.ncbi.nlm.nih.gov/42233825/']) {
       expect(json).toContain(s);
     }
+    expect(json).not.toContain('AI only');
   });
 
-  it('works without a guide', () => {
-    const json = JSON.stringify(buildSummaryNoteContent(ARTICLE, null));
-    expect(json).toContain('Bottom line');
-    expect(json).not.toContain('Key numbers');
+  it('falls back to the primer without an AI note', () => {
+    const json = JSON.stringify(buildSummaryNoteContent({ ...ARTICLE, reader_note: null }, []));
+    expect(json).toContain('Primer line.');
   });
 });
 
-describe('guideToCards', () => {
-  it('makes cards from Q&A and quiz, without duplicate questions', () => {
-    expect(guideToCards(GUIDE)).toEqual([
-      { front: 'What was the HR?', back: '0.75' },
-      { front: 'Event rate?', back: '5.0%\n\n5.0% vs 6.5%.' },
-    ]);
-  });
+it('annotationsForNote keeps mine and AI questions, in page order', () => {
+  const list = annotationsForNote([ann({ id: 'b', page: 5 }), ann({ id: 'a', page: 2 }), ann({ id: 'ai', source: 'ai', page: 1 })]);
+  expect(list.map((a) => a.id)).toEqual(['a', 'b']);
+});
+
+it('annotationLabel', () => {
+  expect(annotationLabel({ source: 'ai', kind: 'practice_point' })).toBe('Practice point');
+  expect(annotationLabel({ source: 'user', kind: 'question' })).toBe('My question');
 });

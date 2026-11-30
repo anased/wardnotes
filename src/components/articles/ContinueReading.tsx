@@ -65,14 +65,14 @@ export default function ContinueReading({ articles, limit = 3, variant = 'inbox'
                   <span
                     className="h-1.5 mt-auto rounded-full bg-gray-200 dark:bg-gray-700"
                     role="progressbar"
-                    aria-label="Progress through the guide"
+                    aria-label="Progress through the article"
                     aria-valuemin={0}
-                    aria-valuemax={a.progress.totalSteps}
-                    aria-valuenow={a.progress.step + 1}
+                    aria-valuemax={a.progress.totalPages}
+                    aria-valuenow={a.progress.page}
                   >
                     <span
                       className="block h-full rounded-full bg-primary-600"
-                      style={{ width: `${Math.round(((a.progress.step + 1) / Math.max(1, a.progress.totalSteps)) * 100)}%` }}
+                      style={{ width: `${Math.round(((a.progress.page) / Math.max(1, a.progress.totalPages)) * 100)}%` }}
                     />
                   </span>
                 </>

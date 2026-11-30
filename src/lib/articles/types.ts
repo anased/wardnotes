@@ -1,6 +1,5 @@
 // src/lib/articles/types.ts
 // Deep Read records (see migrations/add_article_reads.sql). Client-safe.
-import type { ArticleSection } from './sections';
 
 export const STUDY_KINDS = ['rct', 'trial', 'meta_analysis', 'cohort', 'review', 'guideline', 'case', 'other'] as const;
 export type StudyKind = (typeof STUDY_KINDS)[number];
@@ -78,8 +77,13 @@ export interface ArticleRead {
   pdf_path: string | null;
   status: ReadStatus;
   primer: Primer | null;
-  /** Full text split into sections (phase 2); null until found or uploaded. Not loaded in lists. */
-  sections?: ArticleSection[] | null;
+  /** Text of each PDF page, for the AI and for matching highlights. Not loaded in lists. */
+  pages?: string[] | null;
+  /** The AI's end-of-article note, written with the highlights. */
+  reader_note?: ReaderNote | null;
+  /** When the AI highlights were made, and by which model. */
+  highlights_at?: string | null;
+  highlights_model?: string | null;
   progress: ReadingProgress | null;
   note_id: string | null;
   trial_id: string | null;
@@ -87,105 +91,74 @@ export interface ArticleRead {
   updated_at: string;
 }
 
-/** Where the reader is in an article's guide, saved so they can pick up later. */
+// ---------------------------------------------------------------------------
+// Reader: highlights, annotations and the end-of-article note
+
+export const HIGHLIGHT_KINDS = ['core_idea', 'key_result', 'practice_point', 'caveat', 'definition', 'method'] as const;
+export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];
+
+export const HIGHLIGHT_KIND_LABELS: Record<HighlightKind, string> = {
+  core_idea: 'Core idea',
+  key_result: 'Key result',
+  practice_point: 'Practice point',
+  caveat: 'Caveat',
+  definition: 'Definition',
+  method: 'Method',
+};
+
+/** What a user annotation is, or the kind of an AI highlight. */
+export type AnnotationKind = HighlightKind | 'highlight' | 'note' | 'question';
+
+export type Importance = 'must' | 'useful';
+
+/** A highlight's box on its page, as fractions of the page size (so it survives zooming). */
+export interface HighlightRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A row of article_annotations: an AI highlight or something the user marked. */
+export interface Annotation {
+  id: string;
+  article_read_id: string;
+  user_id: string;
+  source: 'ai' | 'user';
+  kind: AnnotationKind;
+  importance: Importance | null;
+  /** 1-based page number. */
+  page: number;
+  /** The exact text highlighted. */
+  quote: string;
+  /** Boxes on the page; empty for AI highlights until placed in the reader. */
+  rects: HighlightRect[];
+  note: string | null;
+  question: string | null;
+  answer: string | null;
+  flashcard_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The AI's note at the end of the article. */
+export interface ReaderNote {
+  summary: string;
+  keyPoints: string[];
+  mainCaveat: string;
+  practiceImplication: string;
+  /** Sentences removed because a number didn't match the article. */
+  removed: number;
+}
+
+/** Where the reader is in the PDF, saved so they can pick up later. */
 export interface ReadingProgress {
-  guideId: string;
-  /** 0-based index of the current stop. */
-  step: number;
-  totalSteps: number;
-  /** Title of the current stop, for "Continue reading" lists. */
-  stepTitle: string;
-  /** Quiz answers by question index (as strings, since this is stored as JSON). */
-  quizAnswers: Record<string, number>;
+  /** 1-based page the reader was on. */
+  page: number;
+  totalPages: number;
   updatedAt: string;
 }
 
 export function pubmedUrl(pmid: string): string {
   return `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`;
-}
-
-// ---------------------------------------------------------------------------
-// Guides (phase 2)
-
-export const GUIDE_BUDGETS = [10, 20, 45] as const;
-export type GuideBudget = (typeof GUIDE_BUDGETS)[number];
-
-export const FACT_KINDS = ['design', 'population', 'intervention', 'outcome', 'result', 'safety', 'limitation', 'other'] as const;
-export type FactKind = (typeof FACT_KINDS)[number];
-
-/** One fact from the article, with a verbatim excerpt from the section it came from. */
-export interface GuideFact {
-  id: string;
-  sectionId: string;
-  kind: FactKind;
-  claim: string;
-  excerpt: string;
-}
-
-/** One stop on the reading map. */
-export interface GuideStep {
-  sectionId: string;
-  title: string;
-  minutes: number;
-  lookFor: string;
-  factIds: string[];
-}
-
-export interface GuideStat {
-  label: string;
-  value: string;
-  meaning: string;
-  factId: string | null;
-}
-
-export interface GuidePoint {
-  text: string;
-  factIds: string[];
-}
-
-export const BIAS_RISKS = ['low', 'some_concerns', 'high'] as const;
-export type BiasRisk = (typeof BIAS_RISKS)[number];
-
-export interface GuideAppraisal {
-  strengths: GuidePoint[];
-  weaknesses: GuidePoint[];
-  biasRisk: BiasRisk;
-  biasReason: string;
-}
-
-export interface GuideQA {
-  question: string;
-  answer: string;
-  factIds: string[];
-}
-
-export interface QuizItem {
-  question: string;
-  options: string[];
-  answerIndex: number;
-  explanation: string;
-  factId: string | null;
-}
-
-export interface GuideContent {
-  steps: GuideStep[];
-  stats: GuideStat[];
-  appraisal: GuideAppraisal;
-  qa: GuideQA[];
-  quiz: QuizItem[];
-  /** Facts, sentences or items removed because a number or excerpt didn't match the article. */
-  removed: number;
-}
-
-/** A row of article_guides. */
-export interface ArticleGuide {
-  id: string;
-  article_read_id: string;
-  user_id: string;
-  budget_minutes: GuideBudget;
-  sections: ArticleSection[];
-  facts: GuideFact[];
-  guide: GuideContent;
-  model: string | null;
-  created_at: string;
 }

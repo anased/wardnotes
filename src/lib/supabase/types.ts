@@ -582,4 +582,4 @@ export type UsageLogFeature =
   | 'answer_questions'
   | 'trial_extraction'
   | 'article_primer'
-  | 'article_guide';
+  | 'article_highlights';

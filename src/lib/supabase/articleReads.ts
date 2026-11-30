@@ -1,8 +1,9 @@
 // Data access for the Deep Read Reading list (see migrations/add_article_reads.sql).
 import { supabase, createNote, type Note } from './client';
 import { saveNoteTopics } from './noteTopics';
-import type { ArticleGuide, ArticleRead, GuideBudget, ReadStatus, ReadingProgress } from '@/lib/articles/types';
-import { buildSummaryNoteContent, type CardDraft } from '@/lib/articles/note';
+import type { Annotation, ArticleRead, HighlightRect, ReadStatus, ReadingProgress } from '@/lib/articles/types';
+import { buildSummaryNoteContent } from '@/lib/articles/note';
+import { FlashcardService } from '@/services/flashcard';
 import type { NoteTopicLinkInput } from './types';
 
 /** Columns for lists: everything but the (large) abstract and full text. */
@@ -31,9 +32,16 @@ export async function setArticleStatus(id: string, status: ReadStatus): Promise<
   return data as ArticleRead;
 }
 
+/** Removes the article, its annotations and its stored PDF. Saved notes and flashcards stay. */
 export async function deleteArticleRead(id: string): Promise<void> {
+  const { data: article } = await supabase.from('article_reads').select('pdf_path').eq('id', id).maybeSingle();
   const { error } = await supabase.from('article_reads').delete().eq('id', id);
   if (error) throw error;
+  const prefix = 'storage://article-pdfs/';
+  if (article?.pdf_path?.startsWith(prefix)) {
+    const { error: removeError } = await supabase.storage.from('article-pdfs').remove([article.pdf_path.slice(prefix.length)]);
+    if (removeError) console.error('Error removing the PDF:', removeError.message);
+  }
 }
 
 /** Articles still marked "To read" (the Reading tab's badge). */
@@ -98,14 +106,14 @@ export function notifyReadingChanged() {
 }
 
 // ---------------------------------------------------------------------------
-// Full text and guides (phase 2)
+// The PDF
 
 export const PDF_BUCKET = 'article-pdfs';
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
-/** Looks for free full text (PubMed Central, then Unpaywall). No AI, nothing charged. */
-export async function findFullText(articleId: string): Promise<{ found: boolean; source?: string }> {
-  return postJson(`/api/articles/${articleId}/full-text`);
+/** Looks for a free PDF (Europe PMC / PubMed Central, then Unpaywall) and saves it. No AI, nothing charged. */
+export async function findFreePdf(articleId: string): Promise<{ found: boolean; article?: ArticleRead }> {
+  return postJson(`/api/articles/${articleId}/free-pdf`);
 }
 
 /**
@@ -127,32 +135,98 @@ export async function uploadArticlePdf(articleId: string, file: File): Promise<A
   return article;
 }
 
-/** Builds a guide (charged to the AI-assist quota). Takes a minute or two. */
-export async function requestGuide(articleId: string, budget: GuideBudget): Promise<ArticleGuide> {
-  const { guide } = await postJson<{ guide: ArticleGuide }>(`/api/articles/${articleId}/guide`, { budget });
-  return guide;
+/** A short-lived link to the article's PDF, for the reader. */
+export async function getPdfUrl(article: Pick<ArticleRead, 'pdf_path'>): Promise<string> {
+  const prefix = `storage://${PDF_BUCKET}/`;
+  if (!article.pdf_path?.startsWith(prefix)) throw new Error('This article has no PDF yet.');
+  const { data, error } = await supabase.storage.from(PDF_BUCKET).createSignedUrl(article.pdf_path.slice(prefix.length), 60 * 60);
+  if (error || !data) throw new Error("Couldn't open the PDF. Please try again.");
+  return data.signedUrl;
 }
 
-/** The article's most recent guide, if any. */
-export async function getLatestGuide(articleId: string): Promise<ArticleGuide | null> {
+// ---------------------------------------------------------------------------
+// Highlights and annotations
+
+/** Asks the AI to highlight the article (1 AI-assist credit). Returns the new highlights. */
+export async function requestHighlights(articleId: string): Promise<{ article: ArticleRead; annotations: Annotation[] }> {
+  return postJson(`/api/articles/${articleId}/highlights`);
+}
+
+export async function getAnnotations(articleId: string): Promise<Annotation[]> {
   const { data, error } = await supabase
-    .from('article_guides')
+    .from('article_annotations')
     .select('*')
     .eq('article_read_id', articleId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order('page')
+    .order('created_at');
   if (error) throw error;
-  return (data as ArticleGuide) ?? null;
+  return (data ?? []) as Annotation[];
+}
+
+export interface NewAnnotation {
+  page: number;
+  quote: string;
+  rects: HighlightRect[];
+  kind: 'highlight' | 'note' | 'question';
+  note?: string | null;
+  question?: string | null;
+  answer?: string | null;
+}
+
+export async function createAnnotation(articleId: string, input: NewAnnotation): Promise<Annotation> {
+  const { data, error } = await supabase
+    .from('article_annotations')
+    .insert({ article_read_id: articleId, source: 'user', ...input })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as Annotation;
+}
+
+export async function updateAnnotation(
+  id: string,
+  patch: Partial<Pick<Annotation, 'note' | 'question' | 'answer' | 'rects' | 'kind' | 'flashcard_id'>>
+): Promise<Annotation> {
+  const { data, error } = await supabase.from('article_annotations').update(patch).eq('id', id).select().single();
+  if (error) throw error;
+  return data as Annotation;
+}
+
+export async function deleteAnnotation(id: string): Promise<void> {
+  const { error } = await supabase.from('article_annotations').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /**
+ * Saves a question as one front/back flashcard in the chosen deck, linked to the
+ * article's summary note if it has one, and remembers the card on the annotation.
+ */
+export async function saveQuestionAsFlashcard(
+  annotation: Annotation,
+  deckId: string,
+  noteId: string | null
+): Promise<Annotation> {
+  if (!annotation.question?.trim() || !annotation.answer?.trim()) throw new Error('Write a question and an answer first.');
+  const card = await FlashcardService.createFlashcard({
+    deck_id: deckId,
+    note_id: noteId ?? undefined,
+    card_type: 'front_back',
+    front_content: annotation.question.trim(),
+    back_content: annotation.answer.trim(),
+  });
+  return updateAnnotation(annotation.id, { flashcard_id: card.id });
+}
+
+// ---------------------------------------------------------------------------
+// The summary note
+
+/**
  * The article's summary note: returns the one already saved (so saving twice never
- * makes two), or creates it from the primer and guide and links it to the article.
+ * makes two), or creates it from the AI note and the user's annotations.
  */
 export async function saveSummaryNote(
   article: ArticleRead,
-  guide: ArticleGuide | null,
+  annotations: Annotation[],
   topics: NoteTopicLinkInput[] = []
 ): Promise<{ noteId: string; created: boolean }> {
   if (article.note_id) {
@@ -164,7 +238,7 @@ export async function saveSummaryNote(
   }
   const note: Note = await createNote({
     title: article.title.slice(0, 500),
-    content: buildSummaryNoteContent(article, guide?.guide ?? null) as unknown as Record<string, unknown>,
+    content: buildSummaryNoteContent(article, annotations) as unknown as Record<string, unknown>,
     tags: [],
     content_type: 'article',
   });
@@ -174,17 +248,6 @@ export async function saveSummaryNote(
   return { noteId: note.id, created: true };
 }
 
-/** Saves chosen cards to a deck through the existing preview-save route. */
-export async function saveArticleFlashcards(noteId: string, deckId: string, cards: CardDraft[]): Promise<number> {
-  const { flashcards } = await postJson<{ flashcards: unknown[] }>('/api/flashcards/save-preview', {
-    cards,
-    deck_id: deckId,
-    note_id: noteId,
-    card_type: 'front_back',
-  });
-  return flashcards?.length ?? 0;
-}
-
 /** Links a trial record to the article (set after the trial form saves). */
 export async function setArticleTrial(articleId: string, trialId: string): Promise<void> {
   const { error } = await supabase.from('article_reads').update({ trial_id: trialId }).eq('id', articleId);
@@ -192,9 +255,9 @@ export async function setArticleTrial(articleId: string, trialId: string): Promi
 }
 
 // ---------------------------------------------------------------------------
-// Reading progress (phase 3)
+// Reading progress
 
-/** Saves where the reader is in the guide. */
+/** Saves where the reader is in the PDF. */
 export async function saveReadingProgress(articleId: string, progress: ReadingProgress): Promise<void> {
   const { error } = await supabase.from('article_reads').update({ progress }).eq('id', articleId);
   if (error) throw error;

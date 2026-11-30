@@ -19,8 +19,7 @@ export type AiTask =
   | 'clinicalQuestion'
   | 'noteImprovement'
   | 'articlePrimer'
-  | 'articleFacts'
-  | 'articleGuide';
+  | 'articleHighlights';
 
 export interface ModelChoice {
   provider: AiProvider;
@@ -59,13 +58,10 @@ const DEFAULTS: Record<AiTask, TaskModelConfig> = {
     effort: 'low',
     fallback: { provider: 'anthropic', model: MODELS.opus, effort: 'low' },
   },
-  // Deep Read guide: facts with verbatim excerpts from the full text, then the guide
-  // (reading map, stats, appraisal, Q&A, quiz) written from those facts only.
-  // Facts run on Sonnet (half Opus's price): every excerpt is checked word for word
-  // against the article and too few matches triggers a retry, so misses are caught.
-  // Effort is set explicitly because Sonnet's default is high.
-  articleFacts: { provider: 'anthropic', model: MODELS.sonnet, effort: 'low' },
-  articleGuide: { provider: 'anthropic', model: MODELS.opus, effort: 'medium' },
+  // Deep Read reader: highlights (exact quotes with short notes) and the end-of-article
+  // note, from the PDF's text in one call. Quotes are matched word for word onto the
+  // pages, and numbers in notes are checked against the article.
+  articleHighlights: { provider: 'anthropic', model: MODELS.sonnet, effort: 'medium' },
 };
 
 /**

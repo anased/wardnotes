@@ -12,6 +12,24 @@ Wherever possible this reuses code that already exists. Those places are marked 
 
 ---
 
+> **Update (2026-11-30): the reading guide has been replaced by a PDF reader.** The guide's picks weren't useful enough for its cost. Every article now opens as a PDF (uploaded, or fetched free from Europe PMC / PubMed Central / Unpaywall). One AI call highlights what matters on the pages, with a kind, a must-read flag, a short note and sometimes a question, and writes an end-of-article note. Users add their own highlights, notes and questions; a question can be saved as a flashcard (answer prefilled from the highlighted text). The primer, statuses, Continue reading and the summary note stay. See **Reader (current design)** below. The phase sections further down describe how the guide was built and are kept for history.
+
+## Reader (current design)
+
+**Flow.** Add article → primer → the article page finds a free PDF (Europe PMC rendering of the PMC copy, then the PMC open-access service, then Unpaywall) or asks for an upload → the PDF opens in the reader (`react-pdf`, all pages, zoom) → optional **Highlight with AI** (1 AI-assist credit) → read at your own pace; select text to **Highlight**, **Add note** or **Make question** → the note at the end (AI summary + your annotations) → **Save note** (with topics). Progress is the page you were on ("Page 5 of 28").
+
+**AI highlights** (`src/lib/articles/highlights.ts`, task `articleHighlights`, Sonnet 5.5 at medium effort). Input: the PDF's text page by page, reference list trimmed. Output: ~15–25 highlights (exact quote, kind: core idea / key result / practice point / caveat / definition / method, importance must / useful, note, optional question and answer) and the note (summary, key points, main caveat, practice implication). What to look for depends on the study type (review, RCT, non-randomised trial, meta-analysis, observational, guideline, case). The "Must-read" filter is the 10-minute version.
+
+**Trust checks.** A highlight is kept only if its quote is found on a page of the PDF (loose-exact matching in `src/lib/articles/textMatch.ts`: case, spacing, line breaks, hyphens, dashes, curly quotes and ligatures ignored; every other character must match). The reader places each quote on the rendered text layer the same way and stores its boxes as page fractions. Numbers in notes, answers and the note must appear in the article.
+
+**Model choice.** Compared Sonnet 5.5 and Opus 5.5 on the production prompt for a review (Continuum, stroke in children and young adults) and a non-randomised trial (JAMA Oncology, anaplastic thyroid cancer), run as Claude sessions rather than through the API. All quotes from both models matched the PDF and no numbers had to be removed; both picked practice points and caveats rather than trivia. Opus wrote slightly more vignette-style questions. Sonnet chosen for about half the cost (~$0.08–0.11 per article vs ~$0.20 for Opus on the long review).
+
+**Data** (`add_article_reader.sql`): `article_annotations` (AI and user highlights, notes, questions, answers, rects, linked flashcard); `article_reads.pages`, `reader_note`, `highlights_at`, `highlights_model`; `article_guides` and `article_reads.sections` dropped. PDFs stay in the private `article-pdfs` bucket, one per user per article.
+
+**Routes.** `POST /api/articles` (intake + primer), `POST /api/articles/[id]/free-pdf`, `POST /api/articles/[id]/pdf` (read an upload; clears old AI highlights), `POST /api/articles/[id]/highlights`. Annotations, progress, status and notes are written from the client under RLS.
+
+**Not shared** across users for now (to be decided with the app's sharing features).
+
 ## 1. User flow
 
 1. **Add an article.** The user pastes a PMID, DOI, PMCID or link into "Add article", or uploads a PDF. A share sheet comes in phase 4.
