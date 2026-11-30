@@ -119,7 +119,7 @@ Add these to `src/lib/ai/models.ts`, which stays the only file that names a mode
 | task | default | why |
 |---|---|---|
 | `articlePrimer` | `claude-haiku-5-5` (effort low), with `claude-opus-5-5` as fallback | Reads one abstract, the same shape as `trialExtraction`. Add it to `PROVIDER_SWITCHABLE` and route it through `providers.ts` **[reuse]**. |
-| `articleFacts` | `claude-opus-5-5` | Extracts facts plus verbatim excerpts from the full text. |
+| `articleFacts` | `claude-sonnet-5-5` (switched from Opus after the first live guide, to halve its cost; excerpts are still checked word for word) | Extracts facts plus verbatim excerpts from the full text. |
 | `articleGuide` | `claude-opus-5-5` | Generates the map, stats decoder, appraisal, Q&A and quiz from the facts only, not the raw text. |
 
 Each output is validated with zod. On a validation failure: retry once, then use the fallback. This is the same loop as `extractTrial.ts` **[reuse]**.

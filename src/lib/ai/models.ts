@@ -36,6 +36,7 @@ export interface TaskModelConfig extends ModelChoice {
 
 export const MODELS = {
   opus: 'claude-opus-5-5',
+  sonnet: 'claude-sonnet-5-5',
   haiku: 'claude-haiku-5-5',
 } as const;
 
@@ -60,7 +61,10 @@ const DEFAULTS: Record<AiTask, TaskModelConfig> = {
   },
   // Deep Read guide: facts with verbatim excerpts from the full text, then the guide
   // (reading map, stats, appraisal, Q&A, quiz) written from those facts only.
-  articleFacts: { provider: 'anthropic', model: MODELS.opus, effort: 'low' },
+  // Facts run on Sonnet (half Opus's price): every excerpt is checked word for word
+  // against the article and too few matches triggers a retry, so misses are caught.
+  // Effort is set explicitly because Sonnet's default is high.
+  articleFacts: { provider: 'anthropic', model: MODELS.sonnet, effort: 'low' },
   articleGuide: { provider: 'anthropic', model: MODELS.opus, effort: 'medium' },
 };
 

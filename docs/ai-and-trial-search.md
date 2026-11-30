@@ -40,7 +40,7 @@ Every E-utilities request sends `tool` and (if set) `email` and `api_key`. Reque
 | `clinicalQuestion` | `claude-opus-5-5` (effort high) | `/api/answer-questions` |
 | `noteImprovement` | `claude-opus-5-5` (effort low) | `/api/improve-note` |
 | `articlePrimer` | `claude-haiku-5-5` (effort low) → fallback `claude-opus-5-5` | `/api/articles` (Deep Read primer; see `docs/deep-read-plan.md`) |
-| `articleFacts` | `claude-opus-5-5` (effort low) | `/api/articles/[id]/guide` (facts + verbatim excerpts) |
+| `articleFacts` | `claude-sonnet-5-5` (effort low) | `/api/articles/[id]/guide` (facts + verbatim excerpts) |
 | `articleGuide` | `claude-opus-5-5` (effort medium) | `/api/articles/[id]/guide` (map, stats, appraisal, Q&A, quiz) |
 
 Trial extraction goes through the provider abstraction (`src/lib/ai/providers.ts`: Anthropic SDK, or OpenAI Chat Completions via `fetch`). The output is validated with zod against `ExtractedTrialSchema`. If it fails validation or is truncated, the same model is tried once more and then the fallback model runs. A refusal goes straight to the fallback. Claude Haiku 5.5 has no server-side refusal fallback; Opus requests keep `fallbacks: "default"`.
