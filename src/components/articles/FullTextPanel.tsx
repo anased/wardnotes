@@ -86,7 +86,13 @@ export default function FullTextPanel({ article, onChange, reload }: FullTextPan
         onClick={() => fileRef.current?.click()}
         className="flex-shrink-0"
       >
-        {uploading ? 'Reading the PDF…' : hasFullText ? 'Replace with PDF' : 'Upload PDF'}
+        {uploading
+          ? 'Reading the PDF…'
+          : article.full_text_source === 'pdf'
+            ? 'Upload again'
+            : hasFullText
+              ? 'Replace with PDF'
+              : 'Upload PDF'}
       </Button>
     </>
   );
@@ -104,7 +110,7 @@ export default function FullTextPanel({ article, onChange, reload }: FullTextPan
             {sections > 0 && ` · ${sections} section${sections === 1 ? '' : 's'}`}
           </p>
         </div>
-        {article.full_text_source !== 'pdf' && picker}
+        {picker}
         {error && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-400">
             {error}

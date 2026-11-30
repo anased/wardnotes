@@ -125,10 +125,87 @@ export function parseJatsSections(xml: string): ArticleSection[] {
 // ---------------------------------------------------------------------------
 // PDF text
 
-const HEADING_RE =
-  /^(?:\d{1,2}(?:\.\d{1,2})*\.?\s+)?(abstract|summary|background|introduction|methods?|materials and methods|patients and methods|study design|results|findings|discussion|comment|conclusions?|interpretation|limitations|strengths and limitations|research in context|references|bibliography|acknowledg(?:e)?ments?|funding|disclosures?|supplementary (?:material|appendix))\s*:?$/i;
-const SKIP_HEADING_RE = /^(acknowledg|funding|disclosure|supplementary)/i;
-const STOP_HEADING_RE = /^(references|bibliography)$/i;
+/** Headings research papers commonly use, matched on a line of their own. */
+const KNOWN_HEADING_RE =
+  /^(?:\d{1,2}(?:\.\d{1,2})*\.?\s+)?(abstract|summary|background|introduction|methods?|materials and methods|patients and methods|study design|results|findings|discussion|comment|conclusions?|interpretation|limitations|strengths and limitations|research in context|references|bibliography|acknowledg(?:e)?ments?|funding|disclosures?|conflicts? of interest|supplementary (?:material|appendix)|useful (?:websites|resources))\s*:?$/i;
+/** End matter whose text is dropped. */
+const SKIP_HEADING_RE = /^(acknowledg|funding|disclosure|conflicts? of interest|supplementary)/i;
+/** End matter after which nothing more is kept. */
+const STOP_HEADING_RE = /^(references|bibliography|useful (?:websites|resources))$/i;
+/**
+ * End-matter headings only count in the back half of the text. Earlier, a line like
+ * "DISCLOSURE:" is a sidebar label (journals print disclosures beside page 1), and
+ * treating it as a heading would drop the whole article body.
+ */
+const END_MATTER_FROM = 0.5;
+
+/** Sidebar and float labels: dropped, never headings. */
+const LABEL_LINE_RE = /^(key points?|continued on page \d+)$/i;
+/** All-caps lines that label figures, tables, cases or boxes rather than sections. */
+const NOT_A_HEADING_RE = /^(key points?|figures?|fig\.?|tables?|cases?|box|panel|continued|copyright|cite as|doi)\b/i;
+
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'vs', 'with']);
+
+/** "PFO AND STROKE IN YOUNG ADULTS" -> "PFO and stroke in young adults" (short words that aren't small words stay as acronyms). */
+export function headingCase(heading: string): string {
+  if (heading !== heading.toUpperCase()) return heading;
+  const words = heading.split(/\s+/).map((w, i) => {
+    const lower = w.toLowerCase();
+    const letters = w.replace(/[^A-Za-z]/g, '');
+    if (letters.length >= 2 && letters.length <= 4 && !SMALL_WORDS.has(lower) && i > 0) return w;
+    if (i === 0 && letters.length >= 2 && letters.length <= 3 && !SMALL_WORDS.has(lower)) return w;
+    return lower;
+  });
+  const out = words.join(' ');
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+/**
+ * A section heading printed in capitals (as reviews and many journals do), e.g.
+ * "PERINATAL STROKE". It must stand on its own line, have no lowercase letters,
+ * digits, brackets or trailing punctuation, and be followed by body text — which
+ * rules out sidebar labels, wrapped all-caps blurbs, table headers and figure labels.
+ */
+export function isCapsHeading(line: string, next: string | undefined): boolean {
+  const t = line.replace(/^\d{1,2}(?:\.\d{1,2})*\.?\s+/, '').trim();
+  if (t.length < 4 || t.length > 60) return false;
+  if (!/[A-Z]{3}/.test(t) || /[a-z\d()[\]{}]/.test(t)) return false;
+  if (/[:;,/\-–.]$/.test(t)) return false;
+  if (t.split(/\s+/).length > 8) return false;
+  if (NOT_A_HEADING_RE.test(t)) return false;
+  return !!next && /[a-z]/.test(next);
+}
+
+/** Sections longer than this are split, so the reading map can point somewhere specific. */
+export const MAX_SECTION_CHARS = 12_000;
+const PART_TARGET_CHARS = 8_000;
+
+/** Splits text into parts of about PART_TARGET_CHARS at sentence ends. */
+function splitBySentences(text: string): string[] {
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z(\["“])/);
+  const parts: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (current && current.length + sentence.length > PART_TARGET_CHARS) {
+      parts.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+/**
+ * An oversized section, split into numbered parts at sentence ends. (Subheadings in
+ * mixed case can't be told from body text without font information, and a part
+ * named after the wrong subheading would mislead the reading map.)
+ */
+function splitLongSection(id: string, heading: string, text: string): ArticleSection[] {
+  const parts = splitBySentences(text);
+  return parts.map((part, i) => ({ id: `${id}.${i + 1}`, heading: `${heading} (part ${i + 1} of ${parts.length})`, text: part }));
+}
 
 /** Joins a block of PDF lines into one paragraph, keeping hyphens at line ends. */
 function joinLines(lines: string[]): string {
@@ -141,7 +218,7 @@ function joinLines(lines: string[]): string {
     .trim();
 }
 
-/** Lines repeated on most pages (running heads, journal footers). */
+/** Lines repeated on many pages (running heads, journal footers; often on alternate pages only). */
 function repeatedLines(pages: string[][]): Set<string> {
   if (pages.length < 3) return new Set();
   const counts = new Map<string, number>();
@@ -150,7 +227,7 @@ function repeatedLines(pages: string[][]): Set<string> {
       counts.set(line, (counts.get(line) ?? 0) + 1);
     }
   }
-  const min = Math.max(3, Math.ceil(pages.length * 0.6));
+  const min = Math.max(3, Math.ceil(pages.length * 0.3));
   return new Set([...counts].filter(([, n]) => n >= min).map(([line]) => line));
 }
 
@@ -160,25 +237,39 @@ export function textLength(pages: string[]): number {
 }
 
 /**
- * Sections from per-page PDF text: split at common headings (Abstract, Methods,
- * Results, …), dropping references, acknowledgements and funding. Falls back to one
- * section per page when fewer than two headings are found.
+ * Sections from per-page PDF text: split at common headings (Abstract, Methods, …)
+ * and at the paper's own all-caps headings, dropping running heads, page numbers,
+ * sidebar labels, acknowledgements, funding, disclosures and everything from the
+ * references on. Falls back to one section per page when fewer than two headings
+ * are found.
  */
 export function splitPdfSections(pageTexts: string[]): ArticleSection[] {
   const pages = pageTexts.map((p) => p.split('\n'));
   const repeated = repeatedLines(pages);
-  const lines = pages.flatMap((p) => p).filter((l) => {
-    const t = l.trim();
-    return t && !repeated.has(t) && !/^\d{1,4}$/.test(t);
-  });
+  const lines = pages
+    .flatMap((p) => p)
+    .map((l) => l.trim())
+    .filter((t) => t && !repeated.has(t) && !/^\d{1,4}$/.test(t) && !LABEL_LINE_RE.test(t));
+  const endMatterFrom = Math.floor(lines.length * END_MATTER_FROM);
 
-  const blocks: { heading: string | null; lines: string[] }[] = [{ heading: null, lines: [] }];
-  for (const line of lines) {
-    const t = line.trim();
-    const m = t.length <= 60 ? t.match(HEADING_RE) : null;
-    if (m) blocks.push({ heading: m[1], lines: [] });
-    else blocks[blocks.length - 1].lines.push(t);
-  }
+  const blocks: { heading: string | null; endMatter: 'skip' | 'stop' | null; lines: string[] }[] = [
+    { heading: null, endMatter: null, lines: [] },
+  ];
+  lines.forEach((t, i) => {
+    const known = t.length <= 60 ? t.match(KNOWN_HEADING_RE) : null;
+    if (known) {
+      const name = known[1];
+      const endMatter = STOP_HEADING_RE.test(name) ? 'stop' : SKIP_HEADING_RE.test(name) ? 'skip' : null;
+      if (endMatter && i < endMatterFrom) return; // an early sidebar label, not a section: drop the line
+      blocks.push({ heading: name, endMatter, lines: [] });
+      return;
+    }
+    if (isCapsHeading(t, lines[i + 1])) {
+      blocks.push({ heading: t.replace(/^\d{1,2}(?:\.\d{1,2})*\.?\s+/, ''), endMatter: null, lines: [] });
+      return;
+    }
+    blocks[blocks.length - 1].lines.push(t);
+  });
 
   const headings = blocks.filter((b) => b.heading);
   if (headings.length < 2) {
@@ -191,14 +282,14 @@ export function splitPdfSections(pageTexts: string[]): ArticleSection[] {
   const sections: ArticleSection[] = [];
   let n = 0;
   for (const block of blocks) {
-    if (block.heading && STOP_HEADING_RE.test(block.heading)) break;
-    if (block.heading && SKIP_HEADING_RE.test(block.heading)) continue;
+    if (block.endMatter === 'stop') break;
+    if (block.endMatter === 'skip') continue;
     const text = joinLines(block.lines);
     if (!text) continue;
-    const heading = block.heading
-      ? block.heading.charAt(0).toUpperCase() + block.heading.slice(1).toLowerCase()
-      : 'Opening';
-    sections.push({ id: block.heading ? `s${++n}` : 's0', heading, text });
+    const id = block.heading ? `s${++n}` : 's0';
+    const heading = block.heading ? headingCase(block.heading) : 'Opening';
+    if (text.length > MAX_SECTION_CHARS) sections.push(...splitLongSection(id, heading, text));
+    else sections.push({ id, heading, text });
   }
   return capSections(sections);
 }

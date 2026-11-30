@@ -1,4 +1,4 @@
-import { capSections, parseJatsSections, splitPdfSections } from './sections';
+import { capSections, headingCase, isCapsHeading, parseJatsSections, splitPdfSections } from './sections';
 
 const JATS = `<article><front><article-meta>
 <abstract><sec><title>BACKGROUND</title><p>Whether drug A works is unknown.</p></sec>
@@ -95,5 +95,78 @@ describe('capSections', () => {
       { id: 'c', heading: 'C', text: 'xx' },
     ];
     expect(capSections(s, 7).map((x) => x.text)).toEqual(['12345', '67']);
+  });
+});
+
+describe('splitPdfSections on a review laid out like Continuum', () => {
+  const body = (topic: string) =>
+    `${topic} is discussed here in detail with several sentences of body text that run on. `.repeat(3).trim();
+  // Page 1: abstract, introduction, and a sidebar whose wrapped label ends in "DISCLOSURE:".
+  const page1 = [
+    'ABSTRACT',
+    body('The abstract'),
+    'INTRODUCTION',
+    body('The introduction'),
+    'UNLABELED USE OF',
+    'PRODUCTS/',
+    'INVESTIGATIONAL USE',
+    'DISCLOSURE:',
+    'Drs Field and Selvanathan report no disclosures.',
+  ].join('\n');
+  const runningHead = 'STROKE IN CHILDREN AND YOUNGER ADULTS';
+  const page2 = [runningHead, 'EPIDEMIOLOGY', body('Epidemiology'), 'KEY POINTS', 'Key point sentence one.'].join('\n');
+  const page3 = ['PERINATAL STROKE', body('Perinatal stroke'), 'FIGURE 5-1', 'Imaging of a neonate.'].join('\n');
+  const page4 = [runningHead, 'CHILDHOOD STROKE', body('Childhood stroke')].join('\n');
+  const page5 = ['CONCLUSION', body('The conclusion'), 'USEFUL WEBSITES', 'AMERICAN HEART ASSOCIATION', 'heart.org has resources.'].join('\n');
+  const page6 = [runningHead, 'REFERENCES', '1. Smith J. Paper. Stroke 2020;1:1-2.'].join('\n');
+
+  it('keeps the body despite an early "DISCLOSURE:" label, and uses the all-caps headings', () => {
+    const sections = splitPdfSections([page1, page2, page3, page4, page5, page6]);
+    expect(sections.map((s) => s.heading)).toEqual([
+      'Abstract',
+      'Introduction',
+      'Epidemiology',
+      'Perinatal stroke',
+      'Childhood stroke',
+      'Conclusion',
+    ]);
+    const text = sections.map((s) => s.text).join(' ');
+    expect(text).toContain('Drs Field and Selvanathan report no disclosures.'); // sidebar text stays, only the label line goes
+    expect(text).not.toContain('KEY POINTS');
+    expect(text).not.toContain(runningHead);
+    expect(text).toContain('FIGURE 5-1 Imaging of a neonate.'); // figure labels aren't headings
+    expect(text).not.toContain('heart.org'); // nothing after "Useful websites" near the end
+  });
+
+  it('splits an oversized section into numbered parts at sentence ends', () => {
+    const long = 'This sentence about arteriopathy is long enough to count for something here. '.repeat(400);
+    const sections = splitPdfSections([['ABSTRACT', body('A'), 'MECHANISMS', long].join('\n'), 'CONCLUSION\nDone. Fine text here.']);
+    const parts = sections.filter((s) => s.id.startsWith('s2.'));
+    expect(parts.length).toBeGreaterThan(2);
+    expect(parts[0].heading).toBe(`Mechanisms (part 1 of ${parts.length})`);
+    expect(parts.every((p) => p.text.length <= 12_000 && /\.$/.test(p.text))).toBe(true);
+  });
+});
+
+describe('isCapsHeading', () => {
+  it.each([
+    ['PERINATAL STROKE', 'Perinatal stroke includes…', true],
+    ['2. METHODS', 'We enrolled…', true],
+    ['DISCLOSURE:', 'Drs report…', false],
+    ['UNLABELED USE OF', 'PRODUCTS/', false],
+    ['FIGURE 5-1', 'Imaging…', false],
+    ['KEY POINTS', 'Patients…', false],
+    ['STROKEAHA.122.035498', 'Next', false],
+    ['TABLE OF CONTENTS', 'Intro…', false],
+  ])('%s', (line, next, expected) => {
+    expect(isCapsHeading(line, next)).toBe(expected);
+  });
+});
+
+describe('headingCase', () => {
+  it('keeps acronyms and lowercases the rest', () => {
+    expect(headingCase('PFO AND STROKE IN YOUNG ADULTS')).toBe('PFO and stroke in young adults');
+    expect(headingCase('MENSTRUAL BLEEDING AND STROKE')).toBe('Menstrual bleeding and stroke');
+    expect(headingCase('Already Mixed')).toBe('Already Mixed');
   });
 });

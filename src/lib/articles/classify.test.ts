@@ -10,6 +10,8 @@ describe('classifyStudy', () => {
     [['Practice Guideline', 'Review'], 'guideline'],
     [['Observational Study', 'Journal Article'], 'cohort'],
     [['Case Reports'], 'case'],
+    [['Journal Article', 'Review', 'Case Reports'], 'review'],
+    [['Case Reports', 'Randomized Controlled Trial'], 'rct'],
     [['Review', 'Journal Article'], 'review'],
     [['Journal Article'], 'other'],
     [[], 'other'],
