@@ -8,7 +8,7 @@ const mockGenerate = generateStructured as jest.MockedFunction<typeof generateSt
 
 const PAGES = [
   'Stroke in Children\nMost infants with perinatal arterial ischemic stroke do not need anticoagulation for secondary prevention.',
-  'Cervical artery dissection causes about 2% of ischemic strokes overall but 25% in adults younger than 50 years.',
+  'Cervical artery dissection causes about 2% of ischemic strokes overall but 25% in adults younger than 50 years. Dissection is the most common cause in this age group overall. Thrombolysis is safe in dissection when patients are eligible.',
   'Birth trauma is not a risk factor for perinatal stroke.\nREFERENCES\n1. Smith J. Stroke 2020;51:1-9.',
 ];
 const ARTICLE = { title: 'Stroke in Children', journal: 'Continuum', year: 2026, studyKind: 'review' as const };
@@ -49,6 +49,9 @@ describe('checkHighlights', () => {
       [2, 'key_result'], // the model said page 1; it's on page 2
       [3, 'caveat'],
     ]);
+    // Widened to whole sentences, without the page heading.
+    expect(highlights[0].quote).toBe('Most infants with perinatal arterial ischemic stroke do not need anticoagulation for secondary prevention.');
+    expect(highlights[1].quote).toBe('Cervical artery dissection causes about 2% of ischemic strokes overall but 25% in adults younger than 50 years.');
   });
 
   it('removes sentences with numbers not in the article, from notes, answers and the note', () => {
@@ -75,10 +78,10 @@ describe('highlightArticle', () => {
     ...OUTPUT,
     highlights: [
       h({}),
-      h({ quote: 'do not need anticoagulation for secondary prevention' }),
       h({ quote: 'Cervical artery dissection causes about 2% of ischemic strokes' }),
-      h({ quote: 'but 25% in adults younger than 50 years' }),
       h({ quote: 'Birth trauma is not a risk factor for perinatal stroke' }),
+      h({ quote: 'Dissection is the most common cause in this age group overall', page: 2 }),
+      h({ quote: 'Thrombolysis is safe in dissection when patients are eligible', page: 2 }),
     ],
   };
   beforeEach(() => mockGenerate.mockReset());

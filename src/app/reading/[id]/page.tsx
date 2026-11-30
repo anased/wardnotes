@@ -18,6 +18,7 @@ import QuestionDialog from '@/components/articles/reader/QuestionDialog';
 import NotePanel from '@/components/articles/reader/NotePanel';
 import type { PdfReaderHandle, TextSelection } from '@/components/articles/reader/PdfReader';
 import { makeProgress, restorePage } from '@/lib/articles/progress';
+import { sentenceRepairs } from '@/lib/articles/textMatch';
 import {
   createAnnotation,
   deleteAnnotation,
@@ -92,8 +93,14 @@ function ArticlePageContent() {
     if (!user || !articleId) return;
     Promise.all([getArticleRead(articleId), getAnnotations(articleId).catch(() => [] as Annotation[])])
       .then(([a, anns]) => {
+        // AI highlights from before whole-sentence quoting: widen them once, for free.
+        const repairs = sentenceRepairs(anns, a?.pages);
+        const fixed = new Map(repairs.map((r) => [r.id, r.quote]));
         setArticle(a);
-        setAnnotations(anns);
+        setAnnotations(anns.map((x) => (fixed.has(x.id) ? { ...x, quote: fixed.get(x.id)!, rects: [] } : x)));
+        for (const r of repairs) {
+          updateAnnotation(r.id, { quote: r.quote, rects: [] }).catch((err) => console.error('Error widening a highlight:', err));
+        }
       })
       .catch((err) => {
         console.error('Error loading article:', err);
@@ -199,6 +206,19 @@ function ArticlePageContent() {
       refreshQuota().catch(() => undefined);
     }
   };
+
+  // Escape dismisses the selection toolbar (and the drawn selection).
+  useEffect(() => {
+    if (!selection) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelection(null);
+        window.getSelection()?.removeAllRanges();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selection]);
 
   const visible = useMemo(() => filterAnnotations(annotations, filter), [annotations, filter]);
   const aiCount = annotations.filter((a) => a.source === 'ai').length;
@@ -348,6 +368,7 @@ function ArticlePageContent() {
                     onSelection={setSelection}
                     onPlaced={handlePlaced}
                     onAnnotationClick={setActiveId}
+                    pending={selection}
                   />
                 ) : (
                   <div className="flex items-center justify-center h-64">

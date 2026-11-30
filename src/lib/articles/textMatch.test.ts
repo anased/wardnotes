@@ -1,4 +1,4 @@
-import { findQuotePage, looseText, mergeRects, quoteInText, rangeForQuote } from './textMatch';
+import { expandToSentences, sentenceRepairs, findQuotePage, looseText, mergeRects, quoteInText, rangeForQuote } from './textMatch';
 
 describe('looseText / quoteInText', () => {
   it('ignores case, spacing, line breaks, hyphenation, dashes, curly quotes and ligatures', () => {
@@ -49,4 +49,57 @@ describe('mergeRects', () => {
       { x: 0.1, y: 0.23, w: 0.3, h: 0.02 },
     ]);
   });
+});
+
+describe('expandToSentences', () => {
+  const page =
+    'Participants were eligible if they were 18 years of age or older, had had an ischemic stroke,\nwere in a clinically stable condition for at least 48 hours before enrollment, and had a systolic blood pressure of 130 to 180 mm Hg. ' +
+    'Formal testing was stopped at the first nonsignificant comparison. Ischemic stroke recurred in 4.7% vs. 6.4% of patients (Smith et al. 2020).10,11 ' +
+    'The target was revised to 4060 participants and 689 primary-outcome events.\nStroke 102 (4.7) 1.39 140 (6.4) 1.91 0.73 (0.56–0.94)';
+
+  it('widens a mid-sentence quote back to the sentence start', () => {
+    expect(expandToSentences('were in a clinically stable condition for at least 48 hours before enrollment, and had a systolic blood pressure of 130 to 180 mm Hg.', page)).toBe(
+      'Participants were eligible if they were 18 years of age or older, had had an ischemic stroke, were in a clinically stable condition for at least 48 hours before enrollment, and had a systolic blood pressure of 130 to 180 mm Hg.'
+    );
+  });
+
+  it('widens to the sentence end, past decimals, "vs." and "et al."', () => {
+    expect(expandToSentences('Ischemic stroke recurred in 4.7%', page)).toBe('Ischemic stroke recurred in 4.7% vs. 6.4% of patients (Smith et al. 2020).');
+    expect(expandToSentences('target was revised to 4060 participants', page)).toBe('The target was revised to 4060 participants and 689 primary-outcome events.');
+  });
+
+  it('starts after a citation number glued to the previous full stop', () => {
+    expect(expandToSentences('revised to 4060 participants and 689 primary-outcome events.', page)).toBe(
+      'The target was revised to 4060 participants and 689 primary-outcome events.'
+    );
+  });
+
+  it('leaves whole sentences and table rows alone', () => {
+    expect(expandToSentences('Formal testing was stopped at the first nonsignificant comparison.', page)).toBe('Formal testing was stopped at the first nonsignificant comparison.');
+    expect(expandToSentences('Stroke 102 (4.7) 1.39 140 (6.4) 1.91 0.73 (0.56–0.94)', page)).toBe('Stroke 102 (4.7) 1.39 140 (6.4) 1.91 0.73 (0.56–0.94)');
+  });
+
+  it('does not pull a heading line into the sentence', () => {
+    expect(expandToSentences('do not need anticoagulation', 'PERINATAL STROKE\nMost infants do not need anticoagulation for secondary prevention.')).toBe(
+      'Most infants do not need anticoagulation for secondary prevention.'
+    );
+  });
+
+  it('keeps the quote when it is not on the page', () => {
+    expect(expandToSentences('not on this page at all', page)).toBe('not on this page at all');
+  });
+});
+
+it('sentenceRepairs widens only AI highlights that start or stop mid-sentence', () => {
+  const pages = ['First sentence here is fine. The second one has a key part in the middle of it. End.'];
+  expect(
+    sentenceRepairs(
+      [
+        { id: 'a', source: 'ai', page: 1, quote: 'has a key part in the middle' },
+        { id: 'b', source: 'ai', page: 1, quote: 'First sentence here is fine.' },
+        { id: 'c', source: 'user', page: 1, quote: 'key part in the' },
+      ],
+      pages
+    )
+  ).toEqual([{ id: 'a', quote: 'The second one has a key part in the middle of it.' }]);
 });

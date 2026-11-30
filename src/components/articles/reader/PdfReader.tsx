@@ -36,12 +36,14 @@ interface PdfReaderProps {
   /** An AI highlight was found on its page: its boxes, to draw now and save. */
   onPlaced: (id: string, rects: HighlightRect[]) => void;
   onAnnotationClick: (id: string) => void;
+  /** Text selected but not yet acted on: drawn on the page so it stays visible while the toolbar is open. */
+  pending?: { page: number; rects: HighlightRect[] } | null;
 }
 
 const MAX_WIDTH = 900;
 
 const PdfReader = forwardRef<PdfReaderHandle, PdfReaderProps>(function PdfReader(
-  { url, annotations, activeId, initialPage, onLoad, onPageChange, onSelection, onPlaced, onAnnotationClick },
+  { url, annotations, activeId, initialPage, onLoad, onPageChange, onSelection, onPlaced, onAnnotationClick, pending },
   ref
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -232,6 +234,22 @@ const PdfReader = forwardRef<PdfReaderHandle, PdfReaderProps>(function PdfReader
                           />
                         ))
                       )}
+                    {pending?.page === page &&
+                      pending.rects.map((r, j) => (
+                        <span
+                          key={`pending-${j}`}
+                          data-testid="pending-selection"
+                          className="absolute rounded-sm"
+                          style={{
+                            left: `${r.x * 100}%`,
+                            top: `${r.y * 100}%`,
+                            width: `${r.w * 100}%`,
+                            height: `${r.h * 100}%`,
+                            background: 'rgba(59, 130, 246, 0.32)',
+                            mixBlendMode: 'multiply',
+                          }}
+                        />
+                      ))}
                   </div>
                   {/* Clickable markers in the margin open each annotation in the side panel. */}
                   <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 3 }}>

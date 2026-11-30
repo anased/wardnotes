@@ -185,7 +185,7 @@ export async function createAnnotation(articleId: string, input: NewAnnotation):
 
 export async function updateAnnotation(
   id: string,
-  patch: Partial<Pick<Annotation, 'note' | 'question' | 'answer' | 'rects' | 'kind' | 'flashcard_id'>>
+  patch: Partial<Pick<Annotation, 'note' | 'question' | 'answer' | 'rects' | 'kind' | 'flashcard_id' | 'quote'>>
 ): Promise<Annotation> {
   const { data, error } = await supabase.from('article_annotations').update(patch).eq('id', id).select().single();
   if (error) throw error;

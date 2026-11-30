@@ -13,7 +13,7 @@ import { getTaskModel, type TaskModelConfig } from '@/lib/ai/models';
 import { generateStructured } from '@/lib/ai/providers';
 import type { AiCallRecord } from '@/lib/ai/usage';
 import { dropUngroundedSentences, sourceNumberSet, ungroundedNumbers } from './grounding';
-import { findQuotePage, looseText, wordCount } from './textMatch';
+import { expandToSentences, findQuotePage, looseText, wordCount } from './textMatch';
 import { HIGHLIGHT_KINDS, STUDY_KIND_LABELS, type HighlightKind, type Importance, type ReaderNote, type StudyKind } from './types';
 
 export class HighlightsError extends Error {
@@ -30,7 +30,7 @@ export const HighlightsSchema = z.object({
       page: z.number().int().describe('Page number the quote is on, as given in the <page n="…"> tags'),
       quote: z
         .string()
-        .describe('The passage to highlight, copied exactly from that page: one sentence or a meaningful clause, 8 to 45 words'),
+        .describe('The passage to highlight, copied exactly from that page: one or two complete sentences, from the first word of the sentence to its final full stop (or one table row)'),
       kind: z.enum(HIGHLIGHT_KINDS),
       importance: z.enum(['must', 'useful']).describe('must: part of the 10-minute read; useful: worth reading with more time'),
       note: z.string().describe('Why it matters or what it means clinically, in plain words, at most 30 words'),
@@ -65,7 +65,7 @@ export function systemPrompt(kind: StudyKind): string {
 From the article text (given page by page), return:
 
 1. highlights: about 15 to 25 passages to highlight, spread across the article in reading order.
-   - quote: copy the passage exactly as it appears on that page (one sentence or a meaningful clause, 8 to 45 words). It is matched character for character against the PDF; a quote that doesn't match is discarded. Never quote headings, figure or table labels, author lists, affiliations, references or page furniture.
+   - quote: copy the passage exactly as it appears on that page: one or two complete sentences, starting at the first word of the sentence and ending at its final full stop. Never start or stop mid-sentence; if only part of a sentence matters, still quote the whole sentence and say in the note which part matters. (A single table row is fine for a key number.) The quote is matched character for character against the PDF; a quote that doesn't match is discarded. Never quote headings, figure or table labels, author lists, affiliations, references or page furniture.
    - kind: core_idea, key_result, practice_point (what to do or not do), caveat (a limitation or trap), definition, or method.
    - importance: "must" for the 6 to 10 passages that alone give a 10-minute read of the paper's message; "useful" for the rest.
    - note: why it matters or what it means at the bedside, in plain words (at most 30 words). Add insight; don't restate the quote.
@@ -129,9 +129,10 @@ export function checkHighlights(output: HighlightsOutput, pages: string[]): { hi
   const seen = new Set<string>();
   const highlights: CheckedHighlight[] = [];
   for (const h of output.highlights) {
-    const quote = h.quote.trim();
+    const page = wordCount(h.quote) >= 4 ? findQuotePage(h.quote.trim(), pages, h.page) : null;
+    // Whole sentences only: a quote that starts or stops mid-sentence is widened.
+    const quote = page ? expandToSentences(h.quote.trim(), pages[page - 1]) : h.quote.trim();
     const key = looseText(quote);
-    const page = wordCount(quote) >= 4 ? findQuotePage(quote, pages, h.page) : null;
     if (!page || seen.has(key)) {
       removed++;
       continue;
