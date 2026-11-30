@@ -12,6 +12,7 @@ import NoteCard from '@/components/notes/NoteCard';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import QuotaDisplay from '@/components/premium/QuotaDisplay';
+import ContinueReading from '@/components/articles/ContinueReading';
 import { useNotification } from '@/lib/context/NotificationContext';
 import {
   buildWeek,
@@ -143,6 +144,8 @@ export default function DashboardPage() {
             </p>
           </div>
         </section>
+
+        <ContinueReading variant="dashboard" />
 
         {/* Quota Display for free users */}
         {!isPremium && <QuotaDisplay showUpgradeLink={true} />}

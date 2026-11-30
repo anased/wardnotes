@@ -28,9 +28,18 @@ export function FactQuote({ fact }: { fact: GuideFact }) {
 }
 
 /** The reading map, one stop at a time: where to read, what to look for, and the quotes that matter. */
-export default function GuidedReader({ guide, onFinish }: { guide: ArticleGuide; onFinish?: () => void }) {
+interface GuidedReaderProps {
+  guide: ArticleGuide;
+  /** Stop to open on (restored from saved progress). */
+  initialStep?: number;
+  /** Called whenever the reader moves to another stop, so the place can be saved. */
+  onStepChange?: (step: number) => void;
+  onFinish?: () => void;
+}
+
+export default function GuidedReader({ guide, initialStep = 0, onStepChange, onFinish }: GuidedReaderProps) {
   const steps = guide.guide.steps;
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialStep), Math.max(0, steps.length - 1)));
   const [showSection, setShowSection] = useState(false);
   const factsById = useMemo(() => new Map(guide.facts.map((f) => [f.id, f])), [guide.facts]);
   const sectionsById = useMemo(() => new Map(guide.sections.map((s) => [s.id, s])), [guide.sections]);
@@ -45,6 +54,7 @@ export default function GuidedReader({ guide, onFinish }: { guide: ArticleGuide;
   const go = (i: number) => {
     setIndex(i);
     setShowSection(false);
+    onStepChange?.(i);
   };
 
   return (
@@ -54,7 +64,7 @@ export default function GuidedReader({ guide, onFinish }: { guide: ArticleGuide;
           Reading guide
         </h2>
         <span className="text-sm text-gray-500 dark:text-gray-400">
-          {steps.length} stops · about {totalMinutes} min
+          {guide.budget_minutes}-minute guide · {steps.length} stops · about {totalMinutes} min
         </span>
       </div>
 

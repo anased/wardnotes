@@ -45,7 +45,28 @@ describe('GuidedReader', () => {
   });
 });
 
+describe('GuidedReader resuming', () => {
+  it('opens on the saved stop and reports moves', () => {
+    const onStepChange = jest.fn();
+    render(<GuidedReader guide={GUIDE} initialStep={1} onStepChange={onStepChange} />);
+    expect(screen.getByText('Primary result')).toBeInTheDocument();
+    expect(screen.getByText(/20-minute guide/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Previous'));
+    expect(onStepChange).toHaveBeenCalledWith(0);
+  });
+});
+
 describe('CheckYourself', () => {
+  it('restores saved answers and reports new ones', () => {
+    const onAnswersChange = jest.fn();
+    const { unmount } = render(<CheckYourself guide={GUIDE} initialAnswers={{ 0: 0 }} />);
+    expect(screen.getByText('1 of 1 right')).toBeInTheDocument();
+    unmount();
+    render(<CheckYourself guide={GUIDE} onAnswersChange={onAnswersChange} />);
+    fireEvent.click(screen.getByText('5.0%'));
+    expect(onAnswersChange).toHaveBeenCalledWith({ 0: 0 });
+  });
+
   it('reveals the answer, explanation and the quote it rests on', () => {
     render(<CheckYourself guide={GUIDE} />);
     fireEvent.click(screen.getByText('9%'));

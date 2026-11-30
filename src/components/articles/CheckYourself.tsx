@@ -5,9 +5,19 @@ import type { ArticleGuide, GuideFact } from '@/lib/articles/types';
 import { FactQuote } from './GuidedReader';
 
 /** Five multiple-choice questions; each answer is revealed with the quote it rests on. */
-const CheckYourself = forwardRef<HTMLElement, { guide: ArticleGuide }>(function CheckYourself({ guide }, ref) {
+interface CheckYourselfProps {
+  guide: ArticleGuide;
+  /** Answers restored from saved progress. */
+  initialAnswers?: Record<number, number>;
+  onAnswersChange?: (answers: Record<number, number>) => void;
+}
+
+const CheckYourself = forwardRef<HTMLElement, CheckYourselfProps>(function CheckYourself(
+  { guide, initialAnswers, onAnswersChange },
+  ref
+) {
   const quiz = guide.guide.quiz;
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [answers, setAnswers] = useState<Record<number, number>>(initialAnswers ?? {});
   const factsById = useMemo(() => new Map(guide.facts.map((f) => [f.id, f])), [guide.facts]);
   const answered = Object.keys(answers).length;
   const correct = quiz.filter((q, i) => answers[i] === q.answerIndex).length;
@@ -51,7 +61,11 @@ const CheckYourself = forwardRef<HTMLElement, { guide: ArticleGuide }>(function 
                     type="button"
                     disabled={done}
                     aria-pressed={j === picked}
-                    onClick={() => setAnswers((a) => ({ ...a, [i]: j }))}
+                    onClick={() => {
+                      const next = { ...answers, [i]: j };
+                      setAnswers(next);
+                      onAnswersChange?.(next);
+                    }}
                     className={`text-left px-3 py-2 rounded-lg ring-1 text-gray-800 dark:text-gray-200 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${state}`}
                   >
                     {option}

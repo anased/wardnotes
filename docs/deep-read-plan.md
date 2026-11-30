@@ -188,12 +188,19 @@ As built:
 - Guided reader (single sitting), Check yourself, the save panel (note, flashcards, trial)
 - **Done when:** a PMC article and an uploaded PDF each produce a 20-minute guide whose excerpts are all verbatim. All three save actions work, and a second save doesn't create duplicates.
 
-### Phase 3: 10- and 45-minute budgets, resume across sittings
+### Phase 3: 10- and 45-minute budgets, resume across sittings — built
+
+No migration needed (uses `article_reads.progress`). As built:
+- The guide card offers 10, 20 or 45 minutes. Each length changes the number of facts, stops, key numbers and rounds questions, and what the stops focus on (`BUDGET_FOCUS` in `src/lib/articles/guide.ts`). Every length costs 1 AI-assist credit. An article with a guide can get a guide of another length; the newest one is shown.
+- `progress` is `{guideId, step, totalSteps, stepTitle, quizAnswers, updatedAt}`, saved on every stop change and quiz answer, and restored when the article is reopened (only if it belongs to the guide being shown).
+- "Continue reading" shows on the Reading inbox and the Home dashboard (articles with status Reading and saved progress, most recent first); inbox rows show "Stop 2 of 5 · …". Answering the whole quiz offers **Mark as done**.
 
 - Budget-aware prompts (how many steps and how deep), persisted `progress`, a "Continue reading" entry in the inbox and dashboard
 - **Done when:** the three budgets give guides of clearly different depth, and closing the app mid-guide brings the user back to the same step.
 
-### Phase 4: share sheet, chapters, group sharing
+### Phase 4: share sheet, chapters, group sharing — on hold
+
+On hold until work on the mobile app starts.
 
 - Share target: the web manifest's `share_target`, plus the native share extension for the Expo app (`app.json`)
 - Chapter-level guides for long documents (reviews, guidelines)

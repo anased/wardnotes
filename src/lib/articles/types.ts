@@ -80,11 +80,24 @@ export interface ArticleRead {
   primer: Primer | null;
   /** Full text split into sections (phase 2); null until found or uploaded. Not loaded in lists. */
   sections?: ArticleSection[] | null;
-  progress: Record<string, unknown> | null;
+  progress: ReadingProgress | null;
   note_id: string | null;
   trial_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Where the reader is in an article's guide, saved so they can pick up later. */
+export interface ReadingProgress {
+  guideId: string;
+  /** 0-based index of the current stop. */
+  step: number;
+  totalSteps: number;
+  /** Title of the current stop, for "Continue reading" lists. */
+  stepTitle: string;
+  /** Quiz answers by question index (as strings, since this is stored as JSON). */
+  quizAnswers: Record<string, number>;
+  updatedAt: string;
 }
 
 export function pubmedUrl(pmid: string): string {

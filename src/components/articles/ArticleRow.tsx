@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { STUDY_KIND_LABELS, type ArticleRead } from '@/lib/articles/types';
 import VerdictBadge from './VerdictBadge';
+import { progressLabel } from '@/lib/articles/progress';
 
 /** One article in the Reading inbox. */
 export default function ArticleRow({ article }: { article: ArticleRead }) {
@@ -19,6 +20,9 @@ export default function ArticleRow({ article }: { article: ArticleRead }) {
           {STUDY_KIND_LABELS[article.study_kind]}
           {source && ` · ${source}`}
         </p>
+        {article.status === 'reading' && article.progress && (
+          <p className="mt-1 text-sm font-medium text-primary-700 dark:text-primary-300">{progressLabel(article.progress)}</p>
+        )}
         {article.primer?.bottomLine && (
           <p className="mt-2 text-sm text-gray-700 line-clamp-2 dark:text-gray-300">{article.primer.bottomLine}</p>
         )}

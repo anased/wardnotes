@@ -15,10 +15,12 @@ import GuidedReader from '@/components/articles/GuidedReader';
 import GuideOverview from '@/components/articles/GuideOverview';
 import CheckYourself from '@/components/articles/CheckYourself';
 import SavePanel from '@/components/articles/SavePanel';
+import { makeProgress, restoreProgress } from '@/lib/articles/progress';
 import {
   deleteArticleRead,
   getArticleRead,
   getLatestGuide,
+  saveReadingProgress,
   notifyReadingChanged,
   setArticleStatus,
 } from '@/lib/supabase/articleReads';
@@ -50,6 +52,9 @@ function ArticlePageContent() {
   const [deleting, setDeleting] = useState(false);
   const [guide, setGuide] = useState<ArticleGuide | null>(null);
   const quizRef = useRef<HTMLElement>(null);
+  // Where the reader is in the current guide; saved on every move or answer.
+  const place = useRef<{ step: number; quizAnswers: Record<number, number> }>({ step: 0, quizAnswers: {} });
+  const [quizDone, setQuizDone] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/auth');
@@ -68,6 +73,25 @@ function ArticlePageContent() {
       .then(setGuide)
       .catch((err) => console.error('Error loading guide:', err));
   }, [user, articleId]);
+
+  const saveProgress = useCallback(
+    (g: ArticleGuide, patch: Partial<{ step: number; quizAnswers: Record<number, number> }>) => {
+      place.current = { ...place.current, ...patch };
+      const progress = makeProgress(g, place.current.step, place.current.quizAnswers);
+      setArticle((a) => (a ? { ...a, progress } : a));
+      saveReadingProgress(articleId, progress).catch((err) => console.error('Error saving progress:', err));
+    },
+    [articleId]
+  );
+
+  // Once both the article and its guide are loaded, pick up where the reader left off.
+  const restoredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!article || !guide || restoredFor.current === guide.id) return;
+    restoredFor.current = guide.id;
+    place.current = restoreProgress(article.progress, guide);
+    setQuizDone(guide.guide.quiz.length > 0 && Object.keys(place.current.quizAnswers).length >= guide.guide.quiz.length);
+  }, [article, guide]);
 
   const reload = useCallback(async () => {
     const fresh = await getArticleRead(articleId);
@@ -182,11 +206,41 @@ function ArticlePageContent() {
         {guide ? (
           <>
             <GuidedReader
+              key={guide.id}
               guide={guide}
+              initialStep={restoreProgress(article.progress, guide).step}
+              onStepChange={(step) => saveProgress(guide, { step })}
               onFinish={() => quizRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             />
             <GuideOverview guide={guide} />
-            <CheckYourself ref={quizRef} guide={guide} />
+            <CheckYourself
+              key={`quiz-${guide.id}`}
+              ref={quizRef}
+              guide={guide}
+              initialAnswers={restoreProgress(article.progress, guide).quizAnswers}
+              onAnswersChange={(quizAnswers) => {
+                saveProgress(guide, { quizAnswers });
+                setQuizDone(Object.keys(quizAnswers).length >= guide.guide.quiz.length);
+              }}
+            />
+            {quizDone && article.status !== 'done' && (
+              <div className="flex flex-col gap-3 p-4 rounded-lg sm:flex-row sm:items-center sm:justify-between bg-primary-50 dark:bg-primary-900/30">
+                <p className="text-primary-900 dark:text-primary-100">Finished with this paper?</p>
+                <Button onClick={() => changeStatus('done')} isLoading={saving === 'done'}>
+                  Mark as done
+                </Button>
+              </div>
+            )}
+            <GuideBuilder
+              key={`build-${guide.id}`}
+              articleId={article.id}
+              currentBudget={guide.budget_minutes}
+              onBuilt={(g) => {
+                setGuide(g);
+                place.current = { step: 0, quizAnswers: {} };
+                setQuizDone(false);
+              }}
+            />
           </>
         ) : (
           article.full_text_source !== 'none' && (

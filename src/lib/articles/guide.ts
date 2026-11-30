@@ -49,6 +49,15 @@ const WORDS_PER_MINUTE = 180;
 
 const FACT_TARGET: Record<GuideBudget, string> = { 10: '10 to 15', 20: '15 to 25', 45: '25 to 40' };
 const STEP_TARGET: Record<GuideBudget, string> = { 10: '2 to 4', 20: '3 to 6', 45: '5 to 9' };
+const STATS_MAX: Record<GuideBudget, number> = { 10: 4, 20: 8, 45: 12 };
+const QA_TARGET: Record<GuideBudget, string> = { 10: '2 to 3', 20: '3 to 6', 45: '5 to 8' };
+
+/** How deep each length goes: what a stop list of that size should cover. */
+export const BUDGET_FOCUS: Record<GuideBudget, string> = {
+  10: 'This is a quick read: cover only what the reader needs to know the answer and whether to trust it. Usually that is the primary result (with its table, if there is one) and the single most important limitation. Keep each look_for to one sentence.',
+  20: 'Lead with what matters most: for a trial, usually the design and population in the methods, the primary result and its table, then the limitations in the discussion. Skip what the reader doesn\'t need.',
+  45: 'This is a close read. As well as the primary result and limitations, cover the methods in detail (allocation or selection, blinding, outcome definitions, statistical analysis), secondary and safety outcomes, subgroups, and how the authors place their findings against earlier work. For a review, walk through each main section.',
+};
 const MIN_FACTS = 5;
 
 // ---------------------------------------------------------------------------
@@ -195,11 +204,11 @@ function guideSystem(budget: GuideBudget): string {
 You get the article's sections (id, heading, length) and facts already checked against the text (id, section, claim, excerpt). Write the guide from these facts only.
 
 Write:
-- steps: a reading map of ${STEP_TARGET[budget]} stops in reading order. Each names one section to read, a short title, the minutes to spend (all steps together about ${budget} minutes; use the section lengths), what to look for, and the facts it covers. Lead with what matters most: for a trial, usually the methods' design and population, the primary result and its table, then the limitations in the discussion. Skip what the reader doesn't need.
-- stats: up to 8 key numbers (effect sizes, event rates, confidence intervals, sample size, follow-up), each with its value exactly as a fact states it and what it means in plain words.
+- steps: a reading map of ${STEP_TARGET[budget]} stops in reading order. Each names one section to read, a short title, the minutes to spend (all steps together about ${budget} minutes; use the section lengths), what to look for, and the facts it covers. ${BUDGET_FOCUS[budget]}
+- stats: up to ${STATS_MAX[budget]} key numbers (effect sizes, event rates, confidence intervals, sample size, follow-up), each with its value exactly as a fact states it and what it means in plain words.
 - strengths and weaknesses: 2 to 4 each, about the design, conduct and reporting.
 - bias_risk and bias_reason: an overall judgement.
-- qa: 3 to 6 questions a resident might be asked about this paper on rounds, with short answers.
+- qa: ${QA_TARGET[budget]} questions a resident might be asked about this paper on rounds, with short answers.
 - quiz: exactly 5 multiple-choice questions to check understanding, each with 4 options, the index of the right one, a short explanation and the fact it rests on.
 
 Rules:

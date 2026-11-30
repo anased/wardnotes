@@ -7,6 +7,8 @@ import PageContainer from '@/components/layout/PageContainer';
 import Spinner from '@/components/ui/Spinner';
 import AddArticleForm from '@/components/articles/AddArticleForm';
 import ArticleRow from '@/components/articles/ArticleRow';
+import ContinueReading from '@/components/articles/ContinueReading';
+import { continueReading } from '@/lib/articles/progress';
 import { getArticleReads, notifyReadingChanged } from '@/lib/supabase/articleReads';
 import { READ_STATUSES, READ_STATUS_LABELS, type ArticleRead, type ReadStatus } from '@/lib/articles/types';
 
@@ -67,6 +69,8 @@ function ReadingPageContent() {
             router.push(`/reading/${article.id}${existing ? '?existing=1' : ''}`);
           }}
         />
+
+        {!loading && <ContinueReading articles={continueReading(articles)} variant="inbox" />}
 
         <div role="tablist" aria-label="Filter by status" className="flex flex-wrap gap-2">
           {READ_STATUSES.map((s) => (

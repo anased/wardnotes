@@ -130,6 +130,21 @@ describe('buildGuide', () => {
     expect(result.guide.stats).toHaveLength(1);
   });
 
+  it.each([
+    [10, '10 to 15 facts', 'quick read', 'up to 4 key numbers'],
+    [45, '25 to 40 facts', 'close read', 'up to 12 key numbers'],
+  ] as const)('sizes a %d-minute guide', async (budget, factsAsk, focus, stats) => {
+    mockGenerate.mockResolvedValueOnce(ok('articleFacts', GOOD_FACTS)).mockResolvedValueOnce(
+      ok('articleGuide', { ...GUIDE, stats: GUIDE.stats.slice(1) })
+    );
+    await buildGuide(ARTICLE, budget, []);
+    expect(mockGenerate.mock.calls[0][0].user).toContain(factsAsk);
+    const system = mockGenerate.mock.calls[1][0].system;
+    expect(system).toContain(`in ${budget} minutes`);
+    expect(system).toContain(focus);
+    expect(system).toContain(stats);
+  });
+
   it('gives up when the text yields too few checkable facts', async () => {
     mockGenerate.mockResolvedValue(ok('articleFacts', { facts: GOOD_FACTS.facts.slice(0, 2) }));
     await expect(buildGuide(ARTICLE, 20, [])).rejects.toBeInstanceOf(GuideGenerationError);

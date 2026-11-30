@@ -1,7 +1,7 @@
 // Data access for the Deep Read Reading list (see migrations/add_article_reads.sql).
 import { supabase, createNote, type Note } from './client';
 import { saveNoteTopics } from './noteTopics';
-import type { ArticleGuide, ArticleRead, GuideBudget, ReadStatus } from '@/lib/articles/types';
+import type { ArticleGuide, ArticleRead, GuideBudget, ReadStatus, ReadingProgress } from '@/lib/articles/types';
 import { buildSummaryNoteContent, type CardDraft } from '@/lib/articles/note';
 import type { NoteTopicLinkInput } from './types';
 
@@ -189,4 +189,26 @@ export async function saveArticleFlashcards(noteId: string, deckId: string, card
 export async function setArticleTrial(articleId: string, trialId: string): Promise<void> {
   const { error } = await supabase.from('article_reads').update({ trial_id: trialId }).eq('id', articleId);
   if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Reading progress (phase 3)
+
+/** Saves where the reader is in the guide. */
+export async function saveReadingProgress(articleId: string, progress: ReadingProgress): Promise<void> {
+  const { error } = await supabase.from('article_reads').update({ progress }).eq('id', articleId);
+  if (error) throw error;
+}
+
+/** Articles being read that have a saved place, most recently read first. */
+export async function getContinueReading(limit = 3): Promise<ArticleRead[]> {
+  const { data, error } = await supabase
+    .from('article_reads')
+    .select(LIST_COLUMNS)
+    .eq('status', 'reading')
+    .not('progress', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as ArticleRead[];
 }
