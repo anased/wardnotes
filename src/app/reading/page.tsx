@@ -62,7 +62,7 @@ function ReadingPageContent() {
 
   return (
     <PageContainer title="Reading">
-      <div className="max-w-3xl space-y-6">
+      <div className="space-y-6">
         <AddArticleForm
           onAdded={({ article, existing }) => {
             notifyReadingChanged();
