@@ -10,8 +10,9 @@
 --   * The query is split into words; a note matches when every word appears
 --     somewhere in it, in any order: title, tags, topic names or the note's
 --     text (only the text, not the JSON around it).
---   * Words of 4+ letters also match with small typos ("pnuemonia",
---     "hypokalemia" ~ "hypokalaemia"), via pg_trgm word similarity.
+--   * Words of 4+ letters also match with small typos and spelling variants
+--     ("diabtes", "hemorrhage" ~ "haemorrhage"), via pg_trgm strict word
+--     similarity.
 --   * If no note has every word, notes with at least half of the words are
 --     returned instead, so one extra or wrong word doesn't empty the results.
 --   * Still only the caller's notes; same signature and return type, so the
@@ -53,13 +54,11 @@ AS $$
   SELECT CASE
     WHEN strpos(p_text, p_term) > 0 THEN true
     WHEN char_length(p_term) < 4 THEN false
-    -- Longer words tolerate more: a swapped pair of letters ("pnuemonia")
-    -- breaks several trigrams at once.
-    ELSE extensions.word_similarity(p_term, p_text) >= CASE
-      WHEN char_length(p_term) <= 5 THEN 0.6
-      WHEN char_length(p_term) = 6 THEN 0.5
-      ELSE 0.4
-    END
+    -- strict_word_similarity compares against whole words; plain
+    -- word_similarity also matched pieces spanning words and, on real notes,
+    -- made "infection" match half the library.
+    ELSE extensions.strict_word_similarity(p_term, p_text) >=
+      CASE WHEN char_length(p_term) <= 5 THEN 0.6 ELSE 0.5 END
   END
 $$;
 

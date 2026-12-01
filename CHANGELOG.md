@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search matches each word of the query in any order, across the title, tags,
   topic names and the note's text ("heart failure management" finds
   "Management of heart failure"). Words of 4+ letters tolerate small typos and
-  spelling variants ("pnuemonia", "hypokalemia"). If no note has every word,
+  spelling variants ("diabtes", "hemorrhage" ~ "haemorrhage"). If no note has every word,
   notes with at least half of them are shown instead.
 - Results are ranked by relevance (exact title, then titles with every word,
   then tags, then text), newest first among equals, instead of by date only.

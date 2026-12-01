@@ -41,7 +41,7 @@ function trigrams(word: string): Set<string> {
 /**
  * How much of `term` appears in its best-matching word of `words` (0..1):
  * the share of the term's trigrams that word has. Close to pg_trgm's
- * word_similarity, which the database uses to decide what matches.
+ * strict_word_similarity, which the database uses to decide what matches.
  */
 export function bestWordSimilarity(term: string, words: string[]): number {
   const t = trigrams(term);
@@ -62,8 +62,7 @@ export function bestWordSimilarity(term: string, words: string[]): number {
 export function fuzzyThreshold(term: string): number {
   if (term.length < 4) return Infinity; // short words must match exactly
   if (term.length <= 5) return 0.6;
-  if (term.length === 6) return 0.5;
-  return 0.4;
+  return 0.5;
 }
 
 /** The visible text of a note's content (TipTap JSON, or a plain string). */
