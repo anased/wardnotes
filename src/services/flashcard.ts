@@ -11,7 +11,8 @@ import type {
   ReviewQuality,
   FlashcardSearchFilters,
   DeckStats,
-  StudySessionStats
+  StudySessionStats,
+  FlashcardStatus
 } from '@/types/flashcard';
 
 export class FlashcardService {
@@ -662,15 +663,19 @@ export class FlashcardService {
   }
   
   static async bulkDeleteFlashcards(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
     const user = await this.getAuthenticatedUser();
-    
-    const { error } = await supabase
-      .from('flashcards')
-      .delete()
-      .in('id', ids)
-      .eq('user_id', user.id);  // Add user filter
-    
-    if (error) throw error;
+
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+      const { error } = await supabase
+        .from('flashcards')
+        .delete()
+        .in('id', ids.slice(i, i + CHUNK_SIZE))
+        .eq('user_id', user.id);  // Add user filter
+
+      if (error) throw error;
+    }
   }
   
   static async suspendFlashcards(ids: string[]): Promise<void> {
@@ -685,6 +690,25 @@ export class FlashcardService {
     if (error) throw error;
   }
   
+  static async bulkUpdateStatus(ids: string[], status: FlashcardStatus): Promise<void> {
+    if (ids.length === 0) return;
+    const user = await this.getAuthenticatedUser();
+    const updatedAt = new Date().toISOString();
+
+    // Chunk to keep the request URL (id=in.(...)) within safe limits
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + CHUNK_SIZE);
+      const { error } = await supabase
+        .from('flashcards')
+        .update({ status, updated_at: updatedAt })
+        .in('id', chunk)
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+    }
+  }
+
   static async unsuspendFlashcards(ids: string[]): Promise<void> {
     const user = await this.getAuthenticatedUser();
     

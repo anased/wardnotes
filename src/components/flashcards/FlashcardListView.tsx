@@ -1,5 +1,5 @@
 // src/components/flashcards/FlashcardListView.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { FlashcardService } from '@/services/flashcard';
@@ -31,11 +31,20 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
   const [statusFilter, setStatusFilter] = useState<FlashcardStatus | 'all'>('all');
   const [editingCard, setEditingCard] = useState<EditingFlashcard | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState<FlashcardStatus | ''>('');
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const lastClickedIndexRef = useRef<number | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen && (deck || noteId)) {
       loadFlashcards();
     }
+    // Reset selection whenever the modal opens or the source changes
+    setSelectedIds(new Set());
+    setBulkStatus('');
+    lastClickedIndexRef.current = null;
   }, [isOpen, deck, noteId]);
 
   const loadFlashcards = async () => {
@@ -58,6 +67,12 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
       const cards = await FlashcardService.getFlashcards(filters);
 
       setFlashcards(cards);
+      // Drop selections for cards that no longer exist
+      setSelectedIds(prev => {
+        const existing = new Set(cards.map(c => c.id));
+        const next = new Set(Array.from(prev).filter(id => existing.has(id)));
+        return next.size === prev.size ? prev : next;
+      });
     } catch (error) {
       console.error('Failed to load flashcards:', error);
       setError('Failed to load flashcards');
@@ -165,6 +180,108 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
     return matchesSearch && matchesStatus;
   });
 
+  // ======================
+  // Selection & bulk actions
+  // ======================
+
+  const visibleIds = useMemo(() => filteredFlashcards.map(c => c.id), [filteredFlashcards]);
+  const selectedVisibleCount = visibleIds.filter(id => selectedIds.has(id)).length;
+  const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
+  const hiddenSelectedCount = selectedIds.size - selectedVisibleCount;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIds.forEach(id => next.delete(id));
+      } else {
+        visibleIds.forEach(id => next.add(id));
+      }
+      return next;
+    });
+    lastClickedIndexRef.current = null;
+  };
+
+  // Supports shift+click to select/deselect a range of cards
+  const handleToggleSelect = (index: number, shiftKey: boolean) => {
+    const id = visibleIds[index];
+    const shouldSelect = !selectedIds.has(id);
+    const last = lastClickedIndexRef.current;
+
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (shiftKey && last !== null && last < visibleIds.length) {
+        const [start, end] = last < index ? [last, index] : [index, last];
+        for (let i = start; i <= end; i++) {
+          if (shouldSelect) next.add(visibleIds[i]);
+          else next.delete(visibleIds[i]);
+        }
+      } else if (shouldSelect) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+    lastClickedIndexRef.current = index;
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    lastClickedIndexRef.current = null;
+  };
+
+  const handleBulkStatusChange = async () => {
+    if (!bulkStatus || selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+
+    try {
+      setIsBulkUpdating(true);
+      setError('');
+      await FlashcardService.bulkUpdateStatus(ids, bulkStatus);
+      // Optimistically reflect the change locally, then refresh
+      setFlashcards(prev => prev.map(c => (selectedIds.has(c.id) ? { ...c, status: bulkStatus } : c)));
+      clearSelection();
+      setBulkStatus('');
+      await loadFlashcards();
+      onFlashcardUpdated?.();
+    } catch (error) {
+      console.error('Failed to update flashcard statuses:', error);
+      setError('Failed to update status for the selected flashcards');
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
+    if (!confirm(`Are you sure you want to delete ${count} flashcard${count === 1 ? '' : 's'}?\n\nThis action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setIsBulkUpdating(true);
+      setError('');
+      await FlashcardService.bulkDeleteFlashcards(Array.from(selectedIds));
+      clearSelection();
+      await loadFlashcards();
+      onFlashcardUpdated?.();
+    } catch (error) {
+      console.error('Failed to delete flashcards:', error);
+      setError('Failed to delete the selected flashcards');
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
   const getStatusColor = (status: FlashcardStatus) => {
     switch (status) {
       case 'new': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
@@ -246,6 +363,82 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
               </select>
             </div>
           </div>
+
+          {/* Selection / bulk actions bar */}
+          {filteredFlashcards.length > 0 && (
+            <div
+              className={`mt-4 flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg px-3 py-2 border ${
+                selectedIds.size > 0
+                  ? 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/30'
+                  : 'border-transparent'
+              }`}
+            >
+              <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer select-none">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAllVisible}
+                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600"
+                  aria-label="Select all visible flashcards"
+                />
+                {selectedIds.size > 0 ? (
+                  <span>
+                    <span className="font-medium">{selectedIds.size}</span> selected
+                    {hiddenSelectedCount > 0 && (
+                      <span className="text-gray-500 dark:text-gray-400"> ({hiddenSelectedCount} hidden by filters)</span>
+                    )}
+                  </span>
+                ) : (
+                  <span>
+                    Select all{searchQuery || statusFilter !== 'all' ? ' matching' : ''} ({visibleIds.length})
+                  </span>
+                )}
+              </label>
+
+              {selectedIds.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                  <select
+                    value={bulkStatus}
+                    onChange={(e) => setBulkStatus(e.target.value as FlashcardStatus | '')}
+                    disabled={isBulkUpdating}
+                    className="text-sm border border-gray-300 rounded px-2 py-1.5 bg-white dark:bg-gray-700 dark:border-gray-600"
+                    aria-label="Status to apply to selected flashcards"
+                  >
+                    <option value="">Set status…</option>
+                    <option value="new">New</option>
+                    <option value="learning">Learning</option>
+                    <option value="review">Review</option>
+                    <option value="mature">Mature</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                  <Button
+                    onClick={handleBulkStatusChange}
+                    disabled={!bulkStatus || isBulkUpdating}
+                    className="px-3 py-1.5 text-sm"
+                  >
+                    {isBulkUpdating ? 'Applying…' : 'Apply'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={handleBulkDelete}
+                    disabled={isBulkUpdating}
+                    className="px-3 py-1.5 text-sm text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900"
+                  >
+                    Delete
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={clearSelection}
+                    disabled={isBulkUpdating}
+                    className="px-3 py-1.5 text-sm"
+                  >
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Content */}
@@ -270,10 +463,14 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
             </div>
           ) : (
             <div className="space-y-4">
-              {filteredFlashcards.map((flashcard) => (
+              {filteredFlashcards.map((flashcard, index) => (
                 <div
                   key={flashcard.id}
-                  className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 bg-white dark:bg-gray-800"
+                  className={`border rounded-lg p-4 transition-colors ${
+                    selectedIds.has(flashcard.id)
+                      ? 'border-blue-400 bg-blue-50/50 dark:border-blue-600 dark:bg-blue-900/20'
+                      : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'
+                  }`}
                 >
                   {editingCard?.id === flashcard.id ? (
                     /* Edit Mode */
@@ -393,6 +590,15 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
                     <div>
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center space-x-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(flashcard.id)}
+                            onChange={() => {}}
+                            onClick={(e) => handleToggleSelect(index, e.shiftKey)}
+                            className="w-4 h-4 mr-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600 cursor-pointer"
+                            aria-label="Select flashcard"
+                            title="Select (Shift+click to select a range)"
+                          />
                           {getCardTypeIcon(flashcard.card_type)}
                           <span className="text-sm text-gray-600 dark:text-gray-400">
                             {flashcard.card_type === 'front_back' ? 'Front & Back' : 'Cloze'}
