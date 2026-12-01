@@ -3,6 +3,7 @@ import { supabase } from './client';
 import type { LinkEndpointType, LinkRelation, NoteLinkRow } from './types';
 import type { LinkDraft } from '../utils/noteLinks';
 import { diffOutgoingLinks } from '../utils/noteLinks';
+import { rankNotes } from '../utils/noteSearch';
 
 export type NoteLink = NoteLinkRow;
 
@@ -95,10 +96,25 @@ export async function getNoteSummaries(ids: string[]): Promise<Record<string, Li
 
 /** Notes whose title contains the query (recent notes when it's empty). */
 export async function searchNoteSummaries(query: string, limit = 20): Promise<LinkedNoteSummary[]> {
-  let q = supabase.from('notes').select('id, title, content_type, status');
-  const term = query.trim().replace(/[%_\\]/g, (c) => `\\${c}`);
-  if (term) q = q.ilike('title', `%${term}%`);
-  const { data, error } = await q.order('created_at', { ascending: false }).limit(limit);
+  const columns = 'id, title, content_type, status';
+  const term = query.trim();
+  if (!term) {
+    const { data, error } = await supabase
+      .from('notes')
+      .select(columns)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw error;
+    return (data ?? []) as LinkedNoteSummary[];
+  }
+  // Same matching as the Library search (any word order, small typos), best
+  // matches first. Ranked here by title and tags; the content isn't fetched.
+  const { data, error } = await supabase
+    .rpc('search_notes', { search_query: term })
+    .select(`${columns}, tags, created_at`);
   if (error) throw error;
-  return (data ?? []) as LinkedNoteSummary[];
+  type Row = LinkedNoteSummary & { tags: string[] | null; created_at: string };
+  return rankNotes((data ?? []) as Row[], term)
+    .slice(0, limit)
+    .map(({ id, title, content_type, status }) => ({ id, title, content_type, status }));
 }

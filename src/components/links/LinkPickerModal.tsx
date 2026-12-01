@@ -40,7 +40,7 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
     setError('');
   }, [isOpen]);
 
-  // Search notes by title (debounced); recent notes when empty
+  // Search notes (debounced); recent notes when empty
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;

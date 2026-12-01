@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { hasTag, normalizeTagName, validateTagName } from '../utils/tagUtils';
 import type { ContentType, NoteStatus } from '../utils/noteFields';
+import { rankNotes } from '../utils/noteSearch';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -162,7 +163,7 @@ export const searchNotes = async (query: string) => {
     throw error;
   }
 
-  return data as Note[];
+  return rankNotes(data as Note[], query);
 };
 
 export type NoteFilters = {
@@ -216,7 +217,8 @@ export const filterNotes = async ({ query: text, tags = [], status, contentType,
     throw error || topicResult?.error;
   }
 
-  const notes = data as Note[];
+  // A text search lists the best matches first (newest first among equals)
+  const notes = q ? rankNotes(data as Note[], q) : (data as Note[]);
   if (!topicResult) return notes;
   const inTopic = new Set((topicResult.data as { id: string }[]).map((r) => r.id));
   return notes.filter((n) => inTopic.has(n.id));

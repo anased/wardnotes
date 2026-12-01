@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - Smarter note search (December 2026)
+
+- Search matches each word of the query in any order, across the title, tags,
+  topic names and the note's text ("heart failure management" finds
+  "Management of heart failure"). Words of 4+ letters tolerate small typos and
+  spelling variants ("pnuemonia", "hypokalemia"). If no note has every word,
+  notes with at least half of them are shown instead.
+- Results are ranked by relevance (exact title, then titles with every word,
+  then tags, then text), newest first among equals, instead of by date only.
+- Searching no longer matches the JSON keys of note content (e.g. "paragraph").
+- The link picker uses the same search.
+- Migration to apply: `src/lib/supabase/migrations/smart_search.sql` (rollback
+  next to it). Until it's applied, ranking already works but matching is the
+  old exact-phrase match.
+
 ### Added - Search trials by name, per-task AI model routing (November 2026)
 
 - The trial form's source box now also takes a trial name/acronym (e.g. `CHANCE-2`)
