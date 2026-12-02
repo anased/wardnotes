@@ -228,6 +228,7 @@ export default function NoteViewer({ note }: NoteViewerProps) {
           decks={flashcardDecks}
           noteId={note.id}
           noteTags={note.tags || []}
+          initialTopicId={note.note_topics?.find((t) => t.is_primary)?.topic_id ?? null}
           referenceText={selection?.text}
           onFlashcardCreated={handleFlashcardCreated}
         />

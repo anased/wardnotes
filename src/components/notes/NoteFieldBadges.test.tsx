@@ -2,25 +2,18 @@ import { render, screen } from '@testing-library/react';
 import NoteFieldBadges from './NoteFieldBadges';
 
 describe('NoteFieldBadges', () => {
-  it('renders nothing for an answered note without a type', () => {
-    const { container } = render(<NoteFieldBadges note={{ status: 'answered', content_type: null }} />);
+  it('renders nothing for an answered note', () => {
+    const { container } = render(<NoteFieldBadges note={{ status: 'answered' }} />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the content type label', () => {
-    render(<NoteFieldBadges note={{ status: 'answered', content_type: 'trial' }} />);
-    expect(screen.getByText('Trial')).toBeInTheDocument();
-    expect(screen.queryByText('Unanswered')).not.toBeInTheDocument();
-  });
-
   it('shows an Unanswered badge for open questions', () => {
-    render(<NoteFieldBadges note={{ status: 'unanswered', content_type: 'question' }} />);
-    expect(screen.getByText('Question')).toBeInTheDocument();
+    render(<NoteFieldBadges note={{ status: 'unanswered' }} />);
     expect(screen.getByText('Unanswered')).toBeInTheDocument();
   });
 
-  it('copes with notes loaded before the fields existed', () => {
-    const legacy = {} as { status: 'answered'; content_type: null };
+  it('copes with notes loaded before the field existed', () => {
+    const legacy = {} as { status: 'answered' };
     const { container } = render(<NoteFieldBadges note={legacy} />);
     expect(container).toBeEmptyDOMElement();
   });

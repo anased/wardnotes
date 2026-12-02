@@ -193,7 +193,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   // Filter notes by text search, topic, tags, status and/or type in the database
   const filterNotes = useCallback(async (filters: NoteFilters) => {
     const hasTags = (filters.tags?.length ?? 0) > 0;
-    if (!filters.query?.trim() && !hasTags && !filters.status && !filters.contentType && !filters.topicId) {
+    if (!filters.query?.trim() && !hasTags && !filters.status && !filters.topicId) {
       return fetchNotes();
     }
 

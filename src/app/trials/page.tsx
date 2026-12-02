@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import useAuth from '@/lib/hooks/useAuth';
 import useTopics from '@/lib/hooks/useTopics';
 import useTrials from '@/lib/hooks/useTrials';
@@ -17,7 +17,7 @@ import { PlusIcon } from '@/components/topics/icons';
 import { Trial, getAllTrialTopicIds } from '@/lib/supabase/trials';
 import { matchTrials, trialLabel } from '@/lib/utils/trials';
 
-export default function TrialsPage() {
+function TrialsPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { graph } = useTopics();
   const { trials, byId, loading, error, deleteTrial } = useTrials();
@@ -27,6 +27,18 @@ export default function TrialsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Trial | null>(null);
   const [deleting, setDeleting] = useState<Trial | null>(null);
+  const [createTopicIds, setCreateTopicIds] = useState<string[]>([]);
+
+  // "New content" > Trial lands here with ?new=1 (and ?topic= from a topic page)
+  const searchParams = useSearchParams();
+  const newRequested = searchParams?.get('new') === '1';
+  const requestedTopic = searchParams?.get('topic') || '';
+  useEffect(() => {
+    if (!newRequested) return;
+    setCreateTopicIds(requestedTopic ? [requestedTopic] : []);
+    setShowCreate(true);
+    router.replace('/trials', { scroll: false });
+  }, [newRequested, requestedTopic]);
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/auth');
@@ -104,7 +116,11 @@ export default function TrialsPage() {
 
       <TrialFormModal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={() => {
+          setShowCreate(false);
+          setCreateTopicIds([]);
+        }}
+        defaultTopicIds={createTopicIds}
         onSaved={(t) => router.push(`/trials/${t.id}`)}
       />
 
@@ -130,5 +146,14 @@ export default function TrialsPage() {
         )}
       </ConfirmDeleteModal>
     </PageContainer>
+  );
+}
+
+// useSearchParams needs a Suspense boundary so the page can still be prerendered.
+export default function TrialsPage() {
+  return (
+    <Suspense fallback={null}>
+      <TrialsPageContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Note } from '@/lib/supabase/client';
-import NoteTypeIcon from '../notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import MoveToSectionMenu from './MoveToSectionMenu';
 
 interface TopicNoteRowProps {
@@ -15,7 +15,7 @@ interface TopicNoteRowProps {
   moving?: boolean;
 }
 
-/** One note in a topic section: type icon, title, status and date. */
+/** One note in a topic section: icon, title, status and date. */
 export default function TopicNoteRow({
   note,
   sections,
@@ -37,7 +37,7 @@ export default function TopicNoteRow({
             : 'text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200'
         }`}
       >
-        <NoteTypeIcon type={note.content_type} />
+        <ContentTypeIcon type="note" />
       </span>
 
       <div className="flex-1 min-w-0">

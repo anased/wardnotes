@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import useTopics from '@/lib/hooks/useTopics';
 import TopicTree from './TopicTree';
-import NoteTypeIcon from '../notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import { ChevronDownIcon } from './icons';
 
 interface TopicSidebarProps {
@@ -55,7 +55,7 @@ export default function TopicSidebar({ selectedId = null, onSelect }: TopicSideb
                   : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700'
               }`}
             >
-              <NoteTypeIcon type="trial" className="w-4 h-4" decorative />
+              <ContentTypeIcon type="trial" className="w-4 h-4" decorative />
               All trials
             </Link>
           </div>

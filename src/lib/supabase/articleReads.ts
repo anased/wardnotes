@@ -20,6 +20,21 @@ export async function getArticleReads(): Promise<ArticleRead[]> {
   return (data ?? []) as ArticleRead[];
 }
 
+/**
+ * Articles whose summary note is one of these notes (an article is filed under
+ * its summary note's topics). Newest first.
+ */
+export async function getArticlesForNotes(noteIds: string[]): Promise<ArticleRead[]> {
+  if (noteIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('article_reads')
+    .select(LIST_COLUMNS)
+    .in('note_id', noteIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as ArticleRead[];
+}
+
 export async function getArticleRead(id: string): Promise<ArticleRead | null> {
   const { data, error } = await supabase.from('article_reads').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
@@ -252,8 +267,8 @@ export async function saveSummaryNote(
   const note: Note = await createNote({
     title: article.title.slice(0, 500),
     content: buildSummaryNoteContent(article, annotations) as unknown as Record<string, unknown>,
-    tags: [],
-    content_type: 'article',
+    // Article summary notes carry the "article" label (note types became labels)
+    tags: ['article'],
   });
   if (topics.length) await saveNoteTopics(note.id, topics);
   const { error } = await supabase.from('article_reads').update({ note_id: note.id }).eq('id', article.id);

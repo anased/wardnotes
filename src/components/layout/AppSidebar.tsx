@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { FlashcardService } from '@/services/flashcard';
 import TopicTree from '@/components/topics/TopicTree';
-import NoteTypeIcon from '@/components/notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import { READING_CHANGED_EVENT, countToRead } from '@/lib/supabase/articleReads';
 
 /** Flashcards due now, loaded once per mount; null until known or on error. */
@@ -209,7 +209,7 @@ export default function AppSidebar() {
               : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800'
           }`}
       >
-        <NoteTypeIcon type="trial" className="w-4 h-4" decorative />
+        <ContentTypeIcon type="trial" className="w-4 h-4" decorative />
         All trials
       </Link>
     </div>

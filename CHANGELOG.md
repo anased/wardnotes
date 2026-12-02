@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - Content types: notes, articles, trials, flashcards (December 2026)
+
+- "Content type" now means note, article (Reading), trial or flashcard. Notes no
+  longer have a type of their own: each note's old type (question, article,
+  trial, review, case) becomes a label on the note ("other" is dropped), and the
+  type field is gone from notes.
+- The header's "New note" button is now "New content": a menu of Note, Article,
+  Trial and Flashcard, each opening its page (the trial and flashcard forms open
+  straight away; the article box is focused). The phone bottom bar's "New" does
+  the same. From a topic page the new note, trial or flashcard starts filed
+  under that topic.
+- The Library has a visible content-type filter (All, Notes, Articles, Trials,
+  Flashcards, with counts). Search and the topic filter apply to every type;
+  labels apply to notes and flashcards; status applies to notes. Old `?type=`
+  links are ignored; the filter uses `?content=`.
+- Topic pages list everything filed under the topic in sections: Notes (in the
+  topic's sections), Trials, Articles (via their summary note's topics) and
+  Flashcards. The note-type filter chips are gone.
+- Flashcards can be filed under a topic: new flashcards have a Topic field
+  next to Labels, and editing a card in the flashcard list has a Topic field;
+  "Tags" is now "Labels" there. Existing cards are unchanged.
+- New article summary notes get the "article" label.
+- Migration to apply after deploying: `src/lib/supabase/migrations/content_types.sql`
+  (dry run by default; rollback next to it). Until it's applied, the type
+  labels aren't added, and flashcards are saved without a topic.
+
 ### Changed - Smarter note search (December 2026)
 
 - Search matches each word of the query in any order, across the title, tags,

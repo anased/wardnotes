@@ -169,7 +169,7 @@ export function CustomStudySessionModal({
           {/* Tag Selector */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Filter by Tags (optional)
+              Filter by labels (optional)
             </label>
             <TagInput
               value={selectedTags}
@@ -238,7 +238,7 @@ export function CustomStudySessionModal({
                 No flashcards match your criteria. Try:
               </p>
               <ul className="text-sm text-orange-600 dark:text-orange-400 list-disc list-inside space-y-1">
-                {selectedTags.length > 0 && <li>Removing some tags</li>}
+                {selectedTags.length > 0 && <li>Removing some labels</li>}
                 {dueOnly && <li>Unchecking "Only show cards due for review"</li>}
                 <li>Selecting a different deck</li>
               </ul>

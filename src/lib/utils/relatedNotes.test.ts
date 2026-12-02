@@ -39,7 +39,6 @@ function makeNote(id: string, overrides: Partial<Note> = {}): Note {
     content: {},
     tags: [],
     status: 'answered',
-    content_type: null,
     created_at: '2026-01-01T00:00:00Z',
     note_topics: [],
     ...overrides,

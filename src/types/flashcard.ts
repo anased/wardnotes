@@ -38,7 +38,10 @@ export interface Flashcard {
   correct_reviews: number;
   
   // Metadata
+  /** Labels. */
   tags: string[];
+  /** Topic the card is filed under (see migrations/content_types.sql). Older cards have none. */
+  topic_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -139,6 +142,7 @@ export interface CreateFlashcardRequest {
   back_content?: string;
   cloze_content?: string;
   tags?: string[];
+  topic_id?: string | null;
 }
 
 export interface UpdateFlashcardRequest {
@@ -147,6 +151,7 @@ export interface UpdateFlashcardRequest {
   back_content?: string;
   cloze_content?: string;
   tags?: string[];
+  topic_id?: string | null;
   
   // Status updates
   status?: FlashcardStatus;
@@ -180,6 +185,7 @@ export interface FlashcardSearchFilters {
   status?: FlashcardStatus;
   card_type?: FlashcardType;
   tags?: string[];
+  topic_id?: string;
   due_only?: boolean;
   search_text?: string;
 }

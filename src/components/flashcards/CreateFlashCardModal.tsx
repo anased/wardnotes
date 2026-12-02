@@ -1,7 +1,9 @@
 // Updated src/components/flashcards/CreateFlashCardModal.tsx
 import React, { useState, useEffect } from 'react';
 import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
+import TagInput from '@/components/ui/TagInput';
+import useTags from '@/lib/hooks/useTags';
+import FlashcardTopicField from './FlashcardTopicField';
 import { FlashcardService } from '@/services/flashcard';
 import { DeckManagementModal } from './DeckManagementModal';
 import { ClozeEditor } from './ClozeEditor'; // Import the new component
@@ -17,6 +19,8 @@ interface CreateFlashcardModalProps {
   noteTags?: string[];
   referenceText?: string;
   initialCardType?: FlashcardType;
+  /** Topic to file the card under (e.g. the topic page it was created from). */
+  initialTopicId?: string | null;
 }
 
 export function CreateFlashcardModal({
@@ -29,17 +33,25 @@ export function CreateFlashcardModal({
   noteTags = [],
   referenceText,
   initialCardType,
+  initialTopicId,
 }: CreateFlashcardModalProps) {
+  const { tags: allTags } = useTags();
+  const labelSuggestions = allTags.map((t) => t.name);
   const [cardType, setCardType] = useState<FlashcardType>(initialCardType || 'front_back');
   const [deckId, setDeckId] = useState(selectedDeckId || '');
   const [frontContent, setFrontContent] = useState('');
   const [backContent, setBackContent] = useState('');
   const [clozeContent, setClozeContent] = useState('');
   const [tags, setTags] = useState<string[]>(noteTags);
-  const [tagInput, setTagInput] = useState('');
+  const [topicId, setTopicId] = useState(initialTopicId ?? '');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeckManagement, setShowDeckManagement] = useState(false);
+
+  // Each time the modal opens, start from the given topic
+  useEffect(() => {
+    if (isOpen) setTopicId(initialTopicId ?? '');
+  }, [isOpen, initialTopicId]);
 
   // Pre-fill cloze content when reference text is provided and card type is cloze
   useEffect(() => {
@@ -54,17 +66,6 @@ export function CreateFlashcardModal({
       setFrontContent(referenceText);
     }
   }, [referenceText, cardType, frontContent]);
-
-  const handleAddTag = () => {
-    if (tagInput.trim() && !tags.includes(tagInput.trim())) {
-      setTags([...tags, tagInput.trim()]);
-      setTagInput('');
-    }
-  };
-
-  const handleRemoveTag = (tagToRemove: string) => {
-    setTags(tags.filter(tag => tag !== tagToRemove));
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,6 +103,7 @@ export function CreateFlashcardModal({
         back_content: cardType === 'front_back' ? backContent : undefined,
         cloze_content: cardType === 'cloze' ? clozeContent : undefined,
         tags: tags.length > 0 ? tags : noteTags,
+        topic_id: topicId || null,
       });
 
       onFlashcardCreated();
@@ -112,7 +114,7 @@ export function CreateFlashcardModal({
       setBackContent('');
       setClozeContent('');
       setTags([]);
-      setTagInput('');
+      setTopicId(initialTopicId ?? '');
     } catch (error) {
       console.error('Failed to create flashcard:', error);
       setError('Failed to create flashcard. Please try again.');
@@ -279,41 +281,11 @@ export function CreateFlashcardModal({
             />
           )}
 
-          {/* Tags */}
-          <div>
-            <label htmlFor="tags" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Tags
-            </label>
-            <div className="flex space-x-2 mb-2">
-              <Input
-                id="tags"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                placeholder="Add a tag"
-                onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddTag())}
-                className="flex-1"
-              />
-              <Button type="button" onClick={handleAddTag} variant="outline">
-                Add
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {tags.map(tag => (
-                <span key={tag} className="tag flex items-center space-x-1">
-                  <span>{tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTag(tag)}
-                    className="hover:text-red-500"
-                  >
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
+          {/* Topic */}
+          <FlashcardTopicField value={topicId} onChange={setTopicId} />
+
+          {/* Labels */}
+          <TagInput label="Labels" value={tags} onChange={setTags} suggestions={labelSuggestions} />
 
           <div className="flex justify-end space-x-3 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Modal from '../ui/Modal';
 import Select from '../ui/Select';
 import Button from '../ui/Button';
-import NoteTypeIcon from '../notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import useTrials from '@/lib/hooks/useTrials';
 import { LinkedNoteSummary, searchNoteSummaries } from '@/lib/supabase/noteLinks';
 import { Endpoint, LINK_RELATIONS, LinkDraft, OUTGOING_LABELS, draftKey, isLinkRelation } from '@/lib/utils/noteLinks';
@@ -84,10 +84,10 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
     }
   };
 
-  const row = (type: 'note' | 'trial', id: string, title: string, subtitle: string | null, contentType: string | null) => (
+  const row = (type: 'note' | 'trial', id: string, title: string, subtitle: string | null) => (
     <li key={`${type}:${id}`} className="flex items-center gap-3 px-3 py-2">
       <span className="flex items-center justify-center flex-shrink-0 w-7 h-7 rounded-md text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200">
-        <NoteTypeIcon type={type === 'trial' ? 'trial' : contentType} />
+        <ContentTypeIcon type={type} />
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium truncate">{title}</p>
@@ -146,7 +146,7 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
             <div>
               <h4 className="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Trials</h4>
               <ul className="border border-gray-200 divide-y divide-gray-200 rounded-lg dark:border-gray-700 dark:divide-gray-700">
-                {trialResults.map((t) => row('trial', t.id, trialLabel(t), t.full_name, null))}
+                {trialResults.map((t) => row('trial', t.id, trialLabel(t), t.full_name))}
               </ul>
             </div>
           )}
@@ -154,7 +154,7 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
             <h4 className="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Notes</h4>
             {noteResults.length > 0 ? (
               <ul className="border border-gray-200 divide-y divide-gray-200 rounded-lg dark:border-gray-700 dark:divide-gray-700">
-                {noteResults.map((n) => row('note', n.id, n.title, n.status === 'unanswered' ? 'Unanswered' : null, n.content_type))}
+                {noteResults.map((n) => row('note', n.id, n.title, n.status === 'unanswered' ? 'Unanswered' : null))}
               </ul>
             ) : (
               <p className="text-sm text-gray-500 dark:text-gray-400">{searching ? 'Searching…' : 'No matching notes.'}</p>

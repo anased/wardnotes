@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import NoteTypeIcon from '../notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import LinkPickerModal from './LinkPickerModal';
 import { PlusIcon } from '../topics/icons';
 import { LinkDraft, OUTGOING_LABELS, draftKey } from '@/lib/utils/noteLinks';
@@ -52,7 +52,7 @@ export default function NoteLinksField({ noteId, value, onChange }: NoteLinksFie
                 {OUTGOING_LABELS[l.relation]}
               </span>
               <span className="flex-shrink-0 text-primary-700 dark:text-primary-300">
-                <NoteTypeIcon type={l.target_type === 'trial' ? 'trial' : null} />
+                <ContentTypeIcon type={l.target_type === 'trial' ? 'trial' : null} />
               </span>
               <span className="flex-1 min-w-0 text-sm truncate">{l.title}</span>
               <button

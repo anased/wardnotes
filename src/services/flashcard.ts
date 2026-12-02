@@ -15,6 +15,20 @@ import type {
   FlashcardStatus
 } from '@/types/flashcard';
 
+/** flashcards.topic_id is missing (content_types.sql not applied yet). */
+function isMissingTopicColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === 'PGRST204' || error.code === '42703') && /topic_id/.test(error.message ?? '');
+}
+
+/** Drops topic_id when it is unset, so writes still work before the column exists. */
+function withTopic<T extends { topic_id?: string | null }>(row: T): T {
+  if (row.topic_id === undefined) {
+    const { topic_id: _topic, ...rest } = row;
+    return rest as T;
+  }
+  return row;
+}
+
 export class FlashcardService {
   
   // Helper method to get authenticated user
@@ -194,6 +208,10 @@ export class FlashcardService {
       query = query.overlaps('tags', filters.tags);
     }
 
+    if (filters?.topic_id) {
+      query = query.eq('topic_id', filters.topic_id);
+    }
+
     if (filters?.search_text) {
       query = query.or(`front_content.ilike.%${filters.search_text}%,back_content.ilike.%${filters.search_text}%,cloze_content.ilike.%${filters.search_text}%`);
     }
@@ -222,28 +240,33 @@ export class FlashcardService {
   static async createFlashcard(request: CreateFlashcardRequest): Promise<Flashcard> {
     const user = await this.getAuthenticatedUser();
     
-    const { data, error } = await supabase
-      .from('flashcards')
-      .insert({
-        deck_id: request.deck_id,
-        note_id: request.note_id,
-        card_type: request.card_type,
-        front_content: request.front_content,
-        back_content: request.back_content,
-        cloze_content: request.cloze_content,
-        tags: request.tags || [],
-        status: 'new',
-        ease_factor: 2.5,
-        interval_days: 0,
-        repetitions: 0,
-        next_review: new Date().toISOString(),
-        total_reviews: 0,
-        correct_reviews: 0,
-        user_id: user.id  // Add missing user_id
-      })
-      .select()
-      .single();
-    
+    const row = withTopic({
+      deck_id: request.deck_id,
+      note_id: request.note_id,
+      card_type: request.card_type,
+      front_content: request.front_content,
+      back_content: request.back_content,
+      cloze_content: request.cloze_content,
+      tags: request.tags || [],
+      topic_id: request.topic_id || undefined,
+      status: 'new' as const,
+      ease_factor: 2.5,
+      interval_days: 0,
+      repetitions: 0,
+      next_review: new Date().toISOString(),
+      total_reviews: 0,
+      correct_reviews: 0,
+      user_id: user.id  // Add missing user_id
+    });
+    const insert = (values: typeof row) => supabase.from('flashcards').insert(values).select().single();
+
+    let { data, error } = await insert(row);
+    if (error && row.topic_id && isMissingTopicColumn(error)) {
+      // Still save the card, without its topic, until the migration is applied.
+      console.warn('flashcards.topic_id is missing; saving the card without a topic.');
+      ({ data, error } = await insert(withTopic({ ...row, topic_id: undefined })));
+    }
+
     if (error) throw error;
     return data;
   }
@@ -251,17 +274,24 @@ export class FlashcardService {
   static async updateFlashcard(id: string, request: UpdateFlashcardRequest): Promise<Flashcard> {
     const user = await this.getAuthenticatedUser();
     
-    const { data, error } = await supabase
-      .from('flashcards')
-      .update({
-        ...request,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', id)
-      .eq('user_id', user.id)  // Add user filter
-      .select()
-      .single();
-    
+    const update = (values: UpdateFlashcardRequest) =>
+      supabase
+        .from('flashcards')
+        .update({
+          ...withTopic(values),
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', id)
+        .eq('user_id', user.id)  // Add user filter
+        .select()
+        .single();
+
+    let { data, error } = await update(request);
+    if (error && request.topic_id !== undefined && isMissingTopicColumn(error)) {
+      console.warn('flashcards.topic_id is missing; saving the card without a topic.');
+      ({ data, error } = await update({ ...request, topic_id: undefined }));
+    }
+
     if (error) throw error;
     return data;
   }

@@ -11,7 +11,6 @@ export type NoteLink = NoteLinkRow;
 export interface LinkedNoteSummary {
   id: string;
   title: string;
-  content_type: string | null;
   status: string;
 }
 
@@ -89,14 +88,14 @@ export async function saveOutgoingNoteLinks(noteId: string, wanted: LinkDraft[])
 /** Titles (and type/status) of the given notes. */
 export async function getNoteSummaries(ids: string[]): Promise<Record<string, LinkedNoteSummary>> {
   if (ids.length === 0) return {};
-  const { data, error } = await supabase.from('notes').select('id, title, content_type, status').in('id', ids);
+  const { data, error } = await supabase.from('notes').select('id, title, status').in('id', ids);
   if (error) throw error;
   return Object.fromEntries(((data ?? []) as LinkedNoteSummary[]).map((n) => [n.id, n]));
 }
 
 /** Notes whose title contains the query (recent notes when it's empty). */
 export async function searchNoteSummaries(query: string, limit = 20): Promise<LinkedNoteSummary[]> {
-  const columns = 'id, title, content_type, status';
+  const columns = 'id, title, status';
   const term = query.trim();
   if (!term) {
     const { data, error } = await supabase
@@ -116,5 +115,5 @@ export async function searchNoteSummaries(query: string, limit = 20): Promise<Li
   type Row = LinkedNoteSummary & { tags: string[] | null; created_at: string };
   return rankNotes((data ?? []) as Row[], term)
     .slice(0, limit)
-    .map(({ id, title, content_type, status }) => ({ id, title, content_type, status }));
+    .map(({ id, title, status }) => ({ id, title, status }));
 }

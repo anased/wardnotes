@@ -2,6 +2,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import TagInput from '@/components/ui/TagInput';
+import useTags from '@/lib/hooks/useTags';
+import useTopics from '@/lib/hooks/useTopics';
+import FlashcardTopicField from './FlashcardTopicField';
 import { FlashcardService } from '@/services/flashcard';
 import type { Flashcard, FlashcardDeck, FlashcardType, FlashcardStatus } from '@/types/flashcard';
 
@@ -21,10 +25,15 @@ interface EditingFlashcard {
   backContent: string;
   clozeContent: string;
   tags: string[];
+  /** '' for no topic. */
+  topicId: string;
 }
 
 export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, onFlashcardUpdated }: FlashcardListViewProps) {
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
+  const { tags: allTags } = useTags();
+  const labelSuggestions = useMemo(() => allTags.map((t) => t.name), [allTags]);
+  const { graph: topicGraph } = useTopics();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -88,7 +97,8 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
       frontContent: flashcard.front_content || '',
       backContent: flashcard.back_content || '',
       clozeContent: flashcard.cloze_content || '',
-      tags: flashcard.tags || []
+      tags: flashcard.tags || [],
+      topicId: flashcard.topic_id || ''
     });
   };
 
@@ -103,7 +113,8 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
         front_content: editingCard.cardType === 'front_back' ? editingCard.frontContent : undefined,
         back_content: editingCard.cardType === 'front_back' ? editingCard.backContent : undefined,
         cloze_content: editingCard.cardType === 'cloze' ? editingCard.clozeContent : undefined,
-        tags: editingCard.tags
+        tags: editingCard.tags,
+        topic_id: editingCard.topicId || null
       });
 
       setEditingCard(null);
@@ -150,23 +161,6 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
     }
   };
 
-  const addTag = (tag: string) => {
-    if (!editingCard || !tag.trim() || editingCard.tags.includes(tag.trim())) return;
-    
-    setEditingCard({
-      ...editingCard,
-      tags: [...editingCard.tags, tag.trim()]
-    });
-  };
-
-  const removeTag = (tagToRemove: string) => {
-    if (!editingCard) return;
-    
-    setEditingCard({
-      ...editingCard,
-      tags: editingCard.tags.filter(tag => tag !== tagToRemove)
-    });
-  };
 
   const filteredFlashcards = flashcards.filter(flashcard => {
     const matchesSearch = searchQuery === '' || 
@@ -549,41 +543,19 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
                         </div>
                       )}
 
-                      {/* Tags editing */}
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                          Tags
-                        </label>
-                        <div className="flex flex-wrap gap-2 mb-2">
-                          {editingCard.tags.map((tag, index) => (
-                            <span
-                              key={index}
-                              className="inline-flex items-center px-2 py-1 rounded-full text-sm bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-                            >
-                              {tag}
-                              <button
-                                type="button"
-                                onClick={() => removeTag(tag)}
-                                className="ml-1 text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-100"
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                        <input
-                          type="text"
-                          className="input w-full"
-                          placeholder="Add tag and press Enter..."
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              addTag(e.currentTarget.value);
-                              e.currentTarget.value = '';
-                            }
-                          }}
-                        />
-                      </div>
+                      {/* Topic */}
+                      <FlashcardTopicField
+                        value={editingCard.topicId}
+                        onChange={(topicId) => setEditingCard({ ...editingCard, topicId })}
+                      />
+
+                      {/* Labels */}
+                      <TagInput
+                        label="Labels"
+                        value={editingCard.tags}
+                        onChange={(tags) => setEditingCard({ ...editingCard, tags })}
+                        suggestions={labelSuggestions}
+                      />
                     </div>
                   ) : (
                     /* Display Mode */
@@ -664,10 +636,15 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
                         </div>
                       )}
 
-                      {/* Tags */}
-                      {flashcard.tags && flashcard.tags.length > 0 && (
+                      {/* Topic and labels */}
+                      {((flashcard.topic_id && topicGraph.byId.has(flashcard.topic_id)) || flashcard.tags?.length > 0) && (
                         <div className="flex flex-wrap gap-1">
-                          {flashcard.tags.map((tag, index) => (
+                          {flashcard.topic_id && topicGraph.byId.has(flashcard.topic_id) && (
+                            <span className="inline-block px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-800 ring-1 ring-primary-200 dark:bg-primary-900/60 dark:text-primary-100 dark:ring-primary-700">
+                              Topic: {topicGraph.byId.get(flashcard.topic_id)?.name}
+                            </span>
+                          )}
+                          {(flashcard.tags ?? []).map((tag, index) => (
                             <span
                               key={index}
                               className="inline-block px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"

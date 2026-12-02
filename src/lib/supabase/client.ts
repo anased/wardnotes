@@ -1,7 +1,7 @@
 // src/lib/supabase/client.ts
 import { createClient } from '@supabase/supabase-js';
 import { hasTag, normalizeTagName, validateTagName } from '../utils/tagUtils';
-import type { ContentType, NoteStatus } from '../utils/noteFields';
+import type { NoteStatus } from '../utils/noteFields';
 import { rankNotes } from '../utils/noteSearch';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -23,8 +23,6 @@ export type Note = {
   tags: string[];
   /** 'unanswered' marks an open question; everything else is 'answered'. */
   status: NoteStatus;
-  /** What kind of note this is (question, article, trial, ...), if set. */
-  content_type: ContentType | null;
   created_at: string;
   /** The note's topic links, when the query embeds them (see NOTE_SELECT). */
   note_topics?: NoteTopicRef[];
@@ -39,9 +37,9 @@ export type NoteTopicRef = { topic_id: string; is_primary: boolean };
  */
 export const NOTE_SELECT = '*, note_topics(topic_id,is_primary)';
 
-/** Fields a caller provides when creating a note; status/type default in the database. */
-export type NoteInput = Omit<Note, 'id' | 'user_id' | 'created_at' | 'status' | 'content_type' | 'note_topics'> &
-  Partial<Pick<Note, 'status' | 'content_type'>>;
+/** Fields a caller provides when creating a note; status defaults in the database. */
+export type NoteInput = Omit<Note, 'id' | 'user_id' | 'created_at' | 'status' | 'note_topics'> &
+  Partial<Pick<Note, 'status'>>;
 
 /** Columns a caller may change on a note. */
 export type NoteUpdate = Partial<Omit<Note, 'id' | 'user_id' | 'created_at' | 'note_topics'>>;
@@ -172,16 +170,15 @@ export type NoteFilters = {
   /** Notes must have ALL of these tags. */
   tags?: string[];
   status?: NoteStatus;
-  contentType?: ContentType;
   /** Topic id: notes filed under this topic or any of its subtopics. */
   topicId?: string;
 };
 
-// Filter notes by text search, topic, tags, status and/or content type; all
+// Filter notes by text search, topic, tags and/or status; all
 // given filters must match. Tag matching is AND: a note must carry every
 // selected tag. Tag names are canonical in the database, so an exact array
 // containment check is enough.
-export const filterNotes = async ({ query: text, tags = [], status, contentType, topicId }: NoteFilters) => {
+export const filterNotes = async ({ query: text, tags = [], status, topicId }: NoteFilters) => {
   const q = text?.trim() || '';
   // search_notes and notes_in_topic return notes rows, so the filters below
   // still apply to them. Both together can't be one query: the topic's note
@@ -202,10 +199,6 @@ export const filterNotes = async ({ query: text, tags = [], status, contentType,
     query = query.eq('status', status);
   }
 
-  if (contentType) {
-    query = query.eq('content_type', contentType);
-  }
-
   // select() last: on an rpc call it would hide the filter methods (types only)
   const [{ data, error }, topicResult] = await Promise.all([
     query.select(NOTE_SELECT).order('created_at', { ascending: false }),
@@ -222,19 +215,6 @@ export const filterNotes = async ({ query: text, tags = [], status, contentType,
   if (!topicResult) return notes;
   const inTopic = new Set((topicResult.data as { id: string }[]).map((r) => r.id));
   return notes.filter((n) => inTopic.has(n.id));
-};
-
-/** True when the user has at least one note of this type (e.g. the retired 'trial'). */
-export const hasNotesOfType = async (contentType: ContentType) => {
-  const { count, error } = await supabase
-    .from('notes')
-    .select('id', { count: 'exact', head: true })
-    .eq('content_type', contentType);
-  if (error) {
-    console.error('Error counting notes by type:', error);
-    throw error;
-  }
-  return (count ?? 0) > 0;
 };
 
 // Fetch notes that could be related to `note`: any that share a label (tag),

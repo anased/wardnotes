@@ -1,15 +1,18 @@
-import { ContentType, NoteStatus, isContentType, isNoteStatus } from './noteFields';
+import { NoteStatus, isNoteStatus } from './noteFields';
+import { ContentType, isContentType } from './contentTypes';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Everything the Notes Library list can be narrowed by. */
+/** Everything the Library list can be narrowed by. */
 export interface LibraryFilters {
   /** Text search. The other filters narrow its results. */
   q: string;
-  /** Notes must have all of these tags. */
+  /** Notes (and flashcards) must have all of these labels. */
   tags: string[];
+  /** Notes only. */
   status: NoteStatus | '';
-  contentType: ContentType | '';
+  /** Which content type to list; '' lists all of them. */
+  content: ContentType | '';
   /** Topic id; matches notes filed under the topic or any of its subtopics. */
   topic: string;
 }
@@ -18,13 +21,13 @@ export const EMPTY_FILTERS: LibraryFilters = {
   q: '',
   tags: [],
   status: '',
-  contentType: '',
+  content: '',
   topic: '',
 };
 
-/** True when any filter other than search is set. */
+/** True when any filter other than search and content type is set. */
 export function hasFieldFilters(f: LibraryFilters): boolean {
-  return f.tags.length > 0 || f.status !== '' || f.contentType !== '' || f.topic !== '';
+  return f.tags.length > 0 || f.status !== '' || f.topic !== '';
 }
 
 /** The legacy ?category= value of a query string ('' when absent). */
@@ -33,8 +36,9 @@ export function legacyCategoryParam(search: string): string {
 }
 
 /**
- * Reads filters from a query string: ?q=&tag=a&tag=b&status=&type=&topic=
- * Unknown status/type values are ignored. Categories are retired: an old
+ * Reads filters from a query string: ?q=&tag=a&tag=b&status=&content=&topic=
+ * Unknown status/content values are ignored (as is the retired ?type= note
+ * type). Categories are retired: an old
  * ?category=Neurology link becomes a topic filter on the root topic with that
  * name when `findRootTopic` knows one (and no topic is given), else it is
  * ignored.
@@ -47,7 +51,7 @@ export function parseLibraryParams(
   const q = (params.get('q') || '').trim();
 
   const status = params.get('status');
-  const type = params.get('type');
+  const content = params.get('content');
   const tags: string[] = [];
   for (const t of params.getAll('tag')) {
     const name = t.trim();
@@ -62,7 +66,7 @@ export function parseLibraryParams(
     q,
     tags,
     status: isNoteStatus(status) ? status : '',
-    contentType: isContentType(type) ? type : '',
+    content: isContentType(content) ? content : '',
     topic,
   };
 }
@@ -73,7 +77,7 @@ export function buildLibraryQuery(f: LibraryFilters): string {
   if (f.q.trim()) params.set('q', f.q.trim());
   f.tags.forEach((t) => params.append('tag', t));
   if (f.status) params.set('status', f.status);
-  if (f.contentType) params.set('type', f.contentType);
+  if (f.content) params.set('content', f.content);
   if (f.topic) params.set('topic', f.topic);
   return params.toString();
 }

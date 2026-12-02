@@ -29,6 +29,8 @@ function ReadingPageContent() {
   const searchParams = useSearchParams();
   const statusParam = searchParams?.get('status') ?? null;
   const status: ReadStatus = isReadStatus(statusParam) ? statusParam : 'to_read';
+  // "New content" > Article lands here with ?add=1: focus the add box
+  const addRequested = searchParams?.get('add') === '1';
 
   const [articles, setArticles] = useState<ArticleRead[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +39,11 @@ function ReadingPageContent() {
   useEffect(() => {
     if (!authLoading && !user) router.push('/auth');
   }, [user, authLoading, router]);
+
+  // Drop ?add=1 once the box is focused, so choosing Article again focuses it again
+  useEffect(() => {
+    if (addRequested) router.replace(status === 'to_read' ? '/reading' : `/reading?status=${status}`, { scroll: false });
+  }, [addRequested]);
 
   useEffect(() => {
     if (!user) return;
@@ -64,6 +71,7 @@ function ReadingPageContent() {
     <PageContainer title="Reading">
       <div className="space-y-6">
         <AddArticleForm
+          autoFocus={addRequested}
           onAdded={({ article, existing }) => {
             notifyReadingChanged();
             router.push(`/reading/${article.id}${existing ? '?existing=1' : ''}`);

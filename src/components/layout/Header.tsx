@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import useAuth from '@/lib/hooks/useAuth';
+import NewContentMenu from './NewContentMenu';
 
 interface HeaderProps {
-  /** Show the note search, a New note button and the profile menu (signed-in pages that opt in). */
+  /** Show the note search, the New content menu and the profile menu (signed-in pages that opt in). */
   showActions?: boolean;
 }
 
@@ -51,18 +52,20 @@ export default function Header({ showActions = false }: HeaderProps) {
                   )}
                 </svg>
               </button>
-              <Link
-                href="/notes/new"
-                className="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-primary-600 text-white text-[15px] font-semibold
+              <NewContentMenu
+                buttonClassName="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-primary-600 text-white text-[15px] font-semibold
                   hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2
                   dark:focus-visible:ring-offset-gray-800"
               >
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
-                <span className="hidden sm:inline">New note</span>
-                <span className="sr-only sm:hidden">New note</span>
-              </Link>
+                <span className="hidden sm:inline">New content</span>
+                <span className="sr-only sm:hidden">New content</span>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" className="hidden sm:block">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </NewContentMenu>
               <ProfileMenu
                 initial={(user.user_metadata?.full_name || user.user_metadata?.name || user.email || '?')
                   .trim()

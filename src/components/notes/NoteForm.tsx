@@ -22,7 +22,7 @@ import { trialLabel } from '@/lib/utils/trials';
 import { useAnalytics } from '@/lib/analytics/useAnalytics';
 import { useSubscription } from '@/lib/hooks/useSubscription';
 import { canonicalTagName, dedupeTags, hasTag } from '@/lib/utils/tagUtils';
-import { ContentType, NoteStatus, isContentType, isNoteStatus } from '@/lib/utils/noteFields';
+import { NoteStatus, isNoteStatus } from '@/lib/utils/noteFields';
 
 interface NoteFormProps {
   initialData?: Partial<Note>;
@@ -93,9 +93,6 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
   const [status, setStatus] = useState<NoteStatus>(
     isNoteStatus(initialData.status) ? initialData.status : 'answered'
   );
-  const [contentType, setContentType] = useState<ContentType | ''>(
-    isContentType(initialData.content_type) ? initialData.content_type : ''
-  );
   const [topicLinks, setTopicLinks] = useState<NoteTopicLink[]>(initialTopicLinks);
   // Links as stored, to skip saving when they didn't change (null until loaded)
   const [savedTopicLinks, setSavedTopicLinks] = useState<NoteTopicLink[] | null>(
@@ -118,7 +115,6 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
       content,
       tags: selectedTags,
       status,
-      content_type: contentType,
       topics: topicLinks,
       links: linkDrafts,
     },
@@ -139,8 +135,7 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
         draft.title !== (initialData.title || '') ||
         JSON.stringify(draft.content) !== JSON.stringify(initialData.content || EMPTY_CONTENT) ||
         JSON.stringify(draft.tags) !== JSON.stringify(initialData.tags || []) ||
-        (draft.status !== undefined && draft.status !== (initialData.status || 'answered')) ||
-        (draft.content_type !== undefined && draft.content_type !== (initialData.content_type || ''));
+        (draft.status !== undefined && draft.status !== (initialData.status || 'answered'));
 
       // Silently restore the draft if it's different
       if (isDraftDifferent) {
@@ -148,9 +143,6 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
         setContent(draft.content);
         setSelectedTags(draft.tags);
         if (isNoteStatus(draft.status)) setStatus(draft.status);
-        if (draft.content_type === '' || isContentType(draft.content_type)) {
-          setContentType(draft.content_type);
-        }
       }
 
       if (Array.isArray(draft.links)) {
@@ -490,7 +482,6 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
           content,
           tags: finalTags,
           status,
-          content_type: contentType || null,
         });
         await saveTopicLinks(initialData.id);
         await saveLinks(initialData.id);
@@ -506,7 +497,6 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
           content,
           tags: finalTags,
           status,
-          content_type: contentType || null,
         });
         await saveTopicLinks(newNote.id);
         await saveLinks(newNote.id);
@@ -557,7 +547,7 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
           className="w-full px-0 py-1 text-2xl font-bold tracking-tight text-gray-900 bg-transparent border-0 outline-none sm:text-[1.75rem] placeholder:text-gray-400 placeholder:font-semibold focus:ring-0 dark:text-white dark:placeholder:text-gray-500"
         />
 
-        {/* Type and status are hidden for now; existing values are kept on save */}
+        {/* Status is hidden for now; the existing value is kept on save */}
         <NotePropertiesBar
           noteId={initialData.id}
           topics={topicLinks}

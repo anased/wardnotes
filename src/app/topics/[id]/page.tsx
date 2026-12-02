@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import useAuth from '@/lib/hooks/useAuth';
@@ -33,17 +33,38 @@ import {
 import { trialLabel } from '@/lib/utils/trials';
 import LinkTrialModal from '@/components/trials/LinkTrialModal';
 import MoveToSectionMenu from '@/components/topics/MoveToSectionMenu';
-import NoteTypeIcon from '@/components/notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import useTrials from '@/lib/hooks/useTrials';
 import { ancestorPaths, childIds } from '@/lib/utils/topicTree';
-import { TypeFilterKey, typeCounts, typeFilterKey, typeFilterLabel } from '@/lib/utils/noteFields';
+import NewContentMenu from '@/components/layout/NewContentMenu';
+import ArticleRow from '@/components/articles/ArticleRow';
+import FlashcardRow from '@/components/library/FlashcardRow';
+import { getArticlesForNotes } from '@/lib/supabase/articleReads';
+import { FlashcardService } from '@/services/flashcard';
+import { newContentHref } from '@/lib/utils/contentTypes';
+import type { ArticleRead } from '@/lib/articles/types';
+import type { Flashcard, FlashcardDeck } from '@/types/flashcard';
 
-const CHIP_CLASS =
-  'inline-flex items-center gap-1 px-2.5 py-0.5 text-sm rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400';
-const CHIP_OFF =
-  'bg-gray-50 text-gray-700 ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-700/60 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-700';
-const CHIP_ON =
-  'bg-primary-50 text-primary-800 ring-1 ring-primary-200 hover:bg-primary-100 dark:bg-primary-900/60 dark:text-primary-100 dark:ring-primary-700';
+const ACTION_LINK =
+  'inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-800 focus:outline-none focus-visible:underline dark:text-primary-400 dark:hover:text-primary-300';
+
+/** "3 notes", "1 article", ... */
+function countLabel(n: number, singular: string): string {
+  return `${n} ${singular}${n === 1 ? '' : 's'}`;
+}
+
+/** Heading row of a content-type section: title, count and actions. */
+function SectionHeading({ id, title, count, children }: { id: string; title: string; count: number; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id={id} className="flex items-baseline gap-2 text-lg font-medium">
+        {title}
+        <span className="text-sm font-normal text-gray-500 tabular-nums dark:text-gray-400">{count}</span>
+      </h2>
+      {children && <div className="flex flex-wrap items-center gap-4">{children}</div>}
+    </div>
+  );
+}
 
 export default function TopicPage() {
   const { user, loading: authLoading } = useAuth();
@@ -65,12 +86,9 @@ export default function TopicPage() {
   const [trialLinks, setTrialLinks] = useState<TopicTrialLink[]>([]);
   const [showLinkTrial, setShowLinkTrial] = useState(false);
   const { byId: trialsById } = useTrials();
-  const [typeFilter, setTypeFilter] = useState<TypeFilterKey | 'all'>('all');
-
-  // A new topic starts unfiltered
-  useEffect(() => {
-    setTypeFilter('all');
-  }, [topicId]);
+  const [articles, setArticles] = useState<ArticleRead[]>([]);
+  const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
+  const [decks, setDecks] = useState<FlashcardDeck[]>([]);
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/auth');
@@ -82,12 +100,27 @@ export default function TopicPage() {
     try {
       if (!quiet) setLoading(true);
       setError(null);
-      const [secs, noteLinks, total, trialRows] = await Promise.all([
+      // Articles, flashcards and decks are optional extras: if they fail (e.g.
+      // a migration not applied yet) the topic still shows its notes and trials.
+      const [secs, noteLinks, total, trialRows, cards, deckList] = await Promise.all([
         getTopicSections(topicId),
         getTopicNotes(topicId),
         supabase.rpc('notes_in_topic', { p_topic_id: topicId }, { count: 'exact', head: true }),
         getTopicTrials(topicId),
+        FlashcardService.getFlashcards({ topic_id: topicId }).catch((err) => {
+          console.error('Error loading topic flashcards:', err);
+          return [] as Flashcard[];
+        }),
+        FlashcardService.getDecks().catch(() => [] as FlashcardDeck[]),
       ]);
+      setFlashcards(cards);
+      setDecks(deckList);
+      setArticles(
+        await getArticlesForNotes(noteLinks.map((l) => l.note.id)).catch((err) => {
+          console.error('Error loading topic articles:', err);
+          return [] as ArticleRead[];
+        })
+      );
       setSections(secs);
       setLinks(noteLinks);
       setTrialLinks(trialRows);
@@ -106,15 +139,8 @@ export default function TopicPage() {
     load();
   }, [load]);
 
-  const types = useMemo(() => typeCounts(links, (l) => l.note.content_type), [links]);
-  // A type that no longer has notes here falls back to All
-  const activeType = typeFilter !== 'all' && types.some((t) => t.key === typeFilter) ? typeFilter : 'all';
-  const visibleLinks = useMemo(
-    () => (activeType === 'all' ? links : links.filter((l) => typeFilterKey(l.note.content_type) === activeType)),
-    [links, activeType]
-  );
-  // Sections the filter empties are hidden (groupBySection skips empty ones)
-  const groups = useMemo(() => groupBySection(sections, visibleLinks), [sections, visibleLinks]);
+  const groups = useMemo(() => groupBySection(sections, links), [sections, links]);
+  const deckNames = useMemo(() => new Map(decks.map((d) => [d.id, d.name])), [decks]);
   const sectionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const l of [...links, ...trialLinks]) if (l.section_id) counts[l.section_id] = (counts[l.section_id] ?? 0) + 1;
@@ -242,7 +268,17 @@ export default function TopicPage() {
               <div className="min-w-0">
                 <h1 className="text-2xl font-bold break-words">{topic.name}</h1>
                 <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                  {directCount} {directCount === 1 ? 'note' : 'notes'}
+                  {countLabel(directCount, 'note')}
+                  {!loading && (
+                    <>
+                      {' · '}
+                      {countLabel(trialLinks.length, 'trial')}
+                      {' · '}
+                      {countLabel(articles.length, 'article')}
+                      {' · '}
+                      {countLabel(flashcards.length, 'flashcard')}
+                    </>
+                  )}
                   {subtopicExtra > 0 && (
                     <>
                       {' · '}
@@ -250,7 +286,7 @@ export default function TopicPage() {
                         href={`/notes?topic=${topic.id}`}
                         className="text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
                       >
-                        {withSubtopicsCount} including subtopics
+                        {withSubtopicsCount} notes including subtopics
                       </Link>
                     </>
                   )}
@@ -272,12 +308,16 @@ export default function TopicPage() {
                   <PencilIcon className="w-4 h-4 mr-2" />
                   Edit
                 </Button>
-                <Link href={`/notes/new?topic=${topic.id}`} passHref>
-                  <Button className="inline-flex items-center">
-                    <PlusIcon className="w-4 h-4 mr-2" />
-                    New note
-                  </Button>
-                </Link>
+                <NewContentMenu
+                  topicId={topic.id}
+                  buttonClassName="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white rounded-md bg-primary-600 hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                >
+                  <PlusIcon className="w-4 h-4 mr-2" />
+                  New content
+                  <svg aria-hidden="true" className="w-4 h-4 ml-1.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </NewContentMenu>
               </div>
             </div>
 
@@ -304,195 +344,203 @@ export default function TopicPage() {
             )}
           </div>
 
-          {/* Sections */}
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-medium">Notes</h2>
-            <Button variant="outline" onClick={() => setShowSections(true)} className="inline-flex items-center text-sm">
-              <PlusIcon className="w-4 h-4 mr-1.5" />
-              Add section
-            </Button>
-          </div>
-
           {error && (
             <div className="p-4 text-red-700 bg-red-100 rounded-lg dark:bg-red-900 dark:text-red-200">{error}</div>
           )}
 
-          {!loading && links.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter notes by type">
-              {[{ key: 'all' as const, count: links.length }, ...types].map(({ key, count }) => {
-                const active = activeType === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTypeFilter(key)}
-                    className={`${CHIP_CLASS} ${active ? CHIP_ON : CHIP_OFF}`}
-                  >
-                    {key === 'all' ? 'All' : typeFilterLabel(key)}
-                    <span
-                      className={`text-xs tabular-nums ${
-                        active ? 'text-primary-700 dark:text-primary-200' : 'text-gray-500 dark:text-gray-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Notes, in the topic's sections */}
+          <section aria-labelledby="topic-notes-heading" className="space-y-3">
+            <SectionHeading id="topic-notes-heading" title="Notes" count={links.length}>
+              <Link href={newContentHref('note', topic.id)} className={ACTION_LINK}>
+                <PlusIcon className="w-4 h-4" />
+                New note
+              </Link>
+              <button type="button" onClick={() => setShowSections(true)} className={ACTION_LINK}>
+                <PlusIcon className="w-4 h-4" />
+                Add section
+              </button>
+            </SectionHeading>
 
-          {loading ? (
-            <div className="flex items-center justify-center h-40">
-              <Spinner size="md" color="primary" />
-            </div>
-          ) : links.length > 0 && visibleLinks.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
-              <p className="text-gray-600 dark:text-gray-400">
-                No {activeType === 'all' ? '' : typeFilterLabel(activeType).toLowerCase()} notes in {topic.name}.
-              </p>
-              <Button variant="outline" onClick={() => setTypeFilter('all')} className="mt-4">
-                Show all notes
-              </Button>
-            </div>
-          ) : groups.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
-              <p className="text-gray-600 dark:text-gray-400">
-                No notes are filed under {topic.name} yet.
-                {subtopicExtra > 0 && (
-                  <>
-                    {' '}
-                    <Link
-                      href={`/notes?topic=${topic.id}`}
-                      className="text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
-                    >
-                      See the {subtopicExtra} {subtopicExtra === 1 ? 'note' : 'notes'} in its subtopics
-                    </Link>
-                  </>
-                )}
-              </p>
-              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                Use &ldquo;New note&rdquo; above, or add this topic to an existing note in the note editor.
-              </p>
-            </div>
-          ) : (
-            groups.map((group) => (
-              <section
-                key={group.section?.id ?? 'unsorted'}
-                aria-labelledby={`section-${group.section?.id ?? 'unsorted'}`}
-                className="p-4 bg-white rounded-lg shadow dark:bg-gray-800"
-              >
-                <h3
-                  id={`section-${group.section?.id ?? 'unsorted'}`}
-                  className="flex items-baseline gap-2 mb-2 text-base font-semibold md:text-base"
+            {loading ? (
+              <div className="flex items-center justify-center h-40">
+                <Spinner size="md" color="primary" />
+              </div>
+            ) : groups.length === 0 ? (
+              <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
+                <p className="text-gray-600 dark:text-gray-400">
+                  No notes are filed under {topic.name} yet.
+                  {subtopicExtra > 0 && (
+                    <>
+                      {' '}
+                      <Link
+                        href={`/notes?topic=${topic.id}`}
+                        className="text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+                      >
+                        See the {subtopicExtra} {subtopicExtra === 1 ? 'note' : 'notes'} in its subtopics
+                      </Link>
+                    </>
+                  )}
+                </p>
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  Use &ldquo;New note&rdquo;, or add this topic to an existing note in the note editor.
+                </p>
+              </div>
+            ) : (
+              groups.map((group) => (
+                <section
+                  key={group.section?.id ?? 'unsorted'}
+                  aria-labelledby={`section-${group.section?.id ?? 'unsorted'}`}
+                  className="p-4 bg-white rounded-lg shadow dark:bg-gray-800"
                 >
-                  <span className={group.section ? '' : 'text-gray-600 dark:text-gray-300'}>
-                    {group.section?.name ?? 'Unsorted'}
-                  </span>
-                  <span className="text-xs font-normal text-gray-500 tabular-nums dark:text-gray-400">
-                    {group.items.length}
-                  </span>
-                </h3>
-                <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
-                  {group.items.map((l) => {
-                    const primaryId = primaryOf[l.note.id];
-                    return (
-                      <TopicNoteRow
-                        key={l.note.id}
-                        note={l.note}
-                        sections={sections}
-                        sectionId={l.section_id}
-                        isPrimary={l.is_primary}
-                        primaryElsewhere={
-                          !l.is_primary && primaryId && graph.byId.has(primaryId)
-                            ? { id: primaryId, name: nameOf(primaryId) }
-                            : null
-                        }
-                        onMove={(sectionId) => handleMove(l.note.id, sectionId)}
-                        moving={movingNoteId === l.note.id}
-                      />
-                    );
-                  })}
-                </ul>
-              </section>
-            ))
-          )}
+                  <h3
+                    id={`section-${group.section?.id ?? 'unsorted'}`}
+                    className="flex items-baseline gap-2 mb-2 text-base font-semibold md:text-base"
+                  >
+                    <span className={group.section ? '' : 'text-gray-600 dark:text-gray-300'}>
+                      {group.section?.name ?? 'Unsorted'}
+                    </span>
+                    <span className="text-xs font-normal text-gray-500 tabular-nums dark:text-gray-400">
+                      {group.items.length}
+                    </span>
+                  </h3>
+                  <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                    {group.items.map((l) => {
+                      const primaryId = primaryOf[l.note.id];
+                      return (
+                        <TopicNoteRow
+                          key={l.note.id}
+                          note={l.note}
+                          sections={sections}
+                          sectionId={l.section_id}
+                          isPrimary={l.is_primary}
+                          primaryElsewhere={
+                            !l.is_primary && primaryId && graph.byId.has(primaryId)
+                              ? { id: primaryId, name: nameOf(primaryId) }
+                              : null
+                          }
+                          onMove={(sectionId) => handleMove(l.note.id, sectionId)}
+                          moving={movingNoteId === l.note.id}
+                        />
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))
+            )}
+
+          </section>
 
           {/* Trials cited under this topic (one shared record per trial) */}
-          <section aria-labelledby="topic-trials-heading" className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-            <div className="flex items-center justify-between gap-3 mb-2">
-              <h3 id="topic-trials-heading" className="flex items-baseline gap-2 text-base font-semibold md:text-base">
-                Trials
-                {trialLinks.length > 0 && (
-                  <span className="text-xs font-normal text-gray-500 tabular-nums dark:text-gray-400">
-                    {trialLinks.length}
-                  </span>
-                )}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowLinkTrial(true)}
-                className="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
-              >
+          <section aria-labelledby="topic-trials-heading" className="space-y-3">
+            <SectionHeading id="topic-trials-heading" title="Trials" count={trialLinks.length}>
+              <Link href={newContentHref('trial', topic.id)} className={ACTION_LINK}>
+                <PlusIcon className="w-4 h-4" />
+                New trial
+              </Link>
+              <button type="button" onClick={() => setShowLinkTrial(true)} className={ACTION_LINK}>
                 <PlusIcon className="w-4 h-4" />
                 Link trial
               </button>
-            </div>
-            {trialLinks.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No trials linked to {topic.name} yet.</p>
-            ) : (
-              <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
-                {trialLinks.map(({ trial, section_id }) => {
-                  const section = sections.find((sec) => sec.id === section_id);
-                  const replacement = trial.superseded_by ? trialsById.get(trial.superseded_by) : undefined;
-                  return (
-                    <li
-                      key={trial.id}
-                      className="flex items-start gap-3 px-2 py-2 -mx-2 rounded-md hover:bg-gray-50 focus-within:bg-gray-50 dark:hover:bg-gray-700/40 dark:focus-within:bg-gray-700/40"
-                    >
-                      <span className="flex items-center justify-center flex-shrink-0 mt-0.5 rounded-md w-7 h-7 text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200">
-                        <NoteTypeIcon type="trial" decorative />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <Link
-                          href={`/trials/${trial.id}`}
-                          className="font-medium text-gray-900 hover:text-primary-700 focus:outline-none focus-visible:underline dark:text-gray-100 dark:hover:text-primary-300"
-                        >
-                          {trialLabel(trial)}
-                        </Link>
-                        {trial.full_name && (
-                          <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">{trial.full_name}</span>
-                        )}
-                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-gray-600 dark:text-gray-400">
-                          <span>{section ? section.name : 'Unsorted'}</span>
-                          {replacement && (
-                            <span className="px-1.5 py-0.5 font-medium text-amber-900 bg-amber-100 rounded dark:bg-amber-900/60 dark:text-amber-100">
-                              Superseded by {replacement.acronym}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                      <MoveToSectionMenu
-                        itemLabel={trial.acronym}
-                        sections={sections}
-                        currentSectionId={section_id}
-                        onMove={(sectionId) => handleMoveTrial(trial.id, sectionId)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleUnlinkTrial(trial.id)}
-                        aria-label={`Remove ${trial.acronym} from ${topic.name}`}
-                        title="Remove from this topic"
-                        className="p-1.5 text-gray-500 rounded-md hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+            </SectionHeading>
+            <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
+              {trialLinks.length === 0 ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">No trials linked to {topic.name} yet.</p>
+              ) : (
+                <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                  {trialLinks.map(({ trial, section_id }) => {
+                    const section = sections.find((sec) => sec.id === section_id);
+                    const replacement = trial.superseded_by ? trialsById.get(trial.superseded_by) : undefined;
+                    return (
+                      <li
+                        key={trial.id}
+                        className="flex items-start gap-3 px-2 py-2 -mx-2 rounded-md hover:bg-gray-50 focus-within:bg-gray-50 dark:hover:bg-gray-700/40 dark:focus-within:bg-gray-700/40"
                       >
-                        &times;
-                      </button>
-                    </li>
-                  );
-                })}
+                        <span className="flex items-center justify-center flex-shrink-0 mt-0.5 rounded-md w-7 h-7 text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200">
+                          <ContentTypeIcon type="trial" decorative />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <Link
+                            href={`/trials/${trial.id}`}
+                            className="font-medium text-gray-900 hover:text-primary-700 focus:outline-none focus-visible:underline dark:text-gray-100 dark:hover:text-primary-300"
+                          >
+                            {trialLabel(trial)}
+                          </Link>
+                          {trial.full_name && (
+                            <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">{trial.full_name}</span>
+                          )}
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                            <span>{section ? section.name : 'Unsorted'}</span>
+                            {replacement && (
+                              <span className="px-1.5 py-0.5 font-medium text-amber-900 bg-amber-100 rounded dark:bg-amber-900/60 dark:text-amber-100">
+                                Superseded by {replacement.acronym}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <MoveToSectionMenu
+                          itemLabel={trial.acronym}
+                          sections={sections}
+                          currentSectionId={section_id}
+                          onMove={(sectionId) => handleMoveTrial(trial.id, sectionId)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleUnlinkTrial(trial.id)}
+                          aria-label={`Remove ${trial.acronym} from ${topic.name}`}
+                          title="Remove from this topic"
+                          className="p-1.5 text-gray-500 rounded-md hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+                        >
+                          &times;
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* Articles: filed under the topics of their summary note */}
+          <section aria-labelledby="topic-articles-heading" className="space-y-3">
+            <SectionHeading id="topic-articles-heading" title="Articles" count={articles.length}>
+              <Link href={newContentHref('article', topic.id)} className={ACTION_LINK}>
+                <PlusIcon className="w-4 h-4" />
+                Add article
+              </Link>
+            </SectionHeading>
+            {loading ? null : articles.length === 0 ? (
+              <p className="p-4 text-sm text-gray-500 bg-white rounded-lg shadow dark:bg-gray-800 dark:text-gray-400">
+                No articles filed under {topic.name} yet. An article appears here once its summary note is saved with
+                this topic.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {articles.map((a) => (
+                  <ArticleRow key={a.id} article={a} />
+                ))}
               </ul>
             )}
+          </section>
+
+          {/* Flashcards filed under this topic */}
+          <section aria-labelledby="topic-flashcards-heading" className="space-y-3">
+            <SectionHeading id="topic-flashcards-heading" title="Flashcards" count={flashcards.length}>
+              <Link href={newContentHref('flashcard', topic.id)} className={ACTION_LINK}>
+                <PlusIcon className="w-4 h-4" />
+                New flashcard
+              </Link>
+            </SectionHeading>
+            <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
+              {loading ? null : flashcards.length === 0 ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">No flashcards filed under {topic.name} yet.</p>
+              ) : (
+                <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                  {flashcards.map((c) => (
+                    <FlashcardRow key={c.id} card={c} deckName={deckNames.get(c.deck_id)} />
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         </div>
       </div>

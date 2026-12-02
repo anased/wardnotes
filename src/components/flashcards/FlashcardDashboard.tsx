@@ -11,11 +11,19 @@ import { CustomStudySessionModal } from './CustomStudySessionModal';
 import { FlashcardService } from '@/services/flashcard';
 import type { FlashcardDeck, DeckStats, StudySessionStats, Flashcard } from '@/types/flashcard';
 
-export function FlashcardDashboard() {
+interface FlashcardDashboardProps {
+  /** Open the new-flashcard form (e.g. from "New content"), filed under the topic if given. */
+  createRequest?: { topicId: string | null } | null;
+  /** Called once a create request has opened the form. */
+  onCreateRequestHandled?: () => void;
+}
+
+export function FlashcardDashboard({ createRequest, onCreateRequestHandled }: FlashcardDashboardProps = {}) {
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [deckStats, setDeckStats] = useState<Record<string, DeckStats>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [createTopicId, setCreateTopicId] = useState<string | null>(null);
   const [isDeckManagementOpen, setIsDeckManagementOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState<FlashcardDeck | null>(null);
   const [studyingDeck, setStudyingDeck] = useState<FlashcardDeck | null>(null);
@@ -66,6 +74,13 @@ export function FlashcardDashboard() {
     loadDecks();
     loadAnalytics();
   }, []);
+
+  useEffect(() => {
+    if (!createRequest) return;
+    setCreateTopicId(createRequest.topicId);
+    setIsCreateModalOpen(true);
+    onCreateRequestHandled?.();
+  }, [createRequest]);
 
   const filteredDecks = decks.filter(deck =>
     deck.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -307,8 +322,12 @@ export function FlashcardDashboard() {
       {/* Create Flashcard Modal */}
       <CreateFlashcardModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setCreateTopicId(null);
+        }}
         decks={decks}
+        initialTopicId={createTopicId}
         onFlashcardCreated={loadDecks}
       />
 

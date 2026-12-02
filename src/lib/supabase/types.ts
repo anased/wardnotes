@@ -65,7 +65,6 @@ export interface Database {
           content: Record<string, unknown>;
           tags: string[];
           status: 'answered' | 'unanswered';
-          content_type: 'question' | 'article' | 'trial' | 'review' | 'case' | 'other' | null;
           created_at: string;
           updated_at?: string;
         };
@@ -76,7 +75,6 @@ export interface Database {
           content: Record<string, unknown>;
           tags?: string[];
           status?: 'answered' | 'unanswered';
-          content_type?: 'question' | 'article' | 'trial' | 'review' | 'case' | 'other' | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -87,7 +85,6 @@ export interface Database {
           content?: Record<string, unknown>;
           tags?: string[];
           status?: 'answered' | 'unanswered';
-          content_type?: 'question' | 'article' | 'trial' | 'review' | 'case' | 'other' | null;
           created_at?: string;
           updated_at?: string;
         };

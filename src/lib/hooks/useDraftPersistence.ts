@@ -8,6 +8,7 @@ interface DraftData {
   tags: string[];
   /** Added later; older drafts don't have these. */
   status?: string;
+  /** Legacy: note types became labels; older drafts may still carry it. Ignored. */
   content_type?: string;
   /** Topic links ({ topic_id, section_id, is_primary }); older drafts don't have them. */
   topics?: unknown;
@@ -104,7 +105,7 @@ export function useDraftPersistence(
     if (enabled) {
       saveDraft(data);
     }
-  }, [data.title, data.content, data.tags, data.status, data.content_type, enabled, saveDraft]);
+  }, [data.title, data.content, data.tags, data.status, enabled, saveDraft]);
 
   // Cleanup debounce timer on unmount
   useEffect(() => {

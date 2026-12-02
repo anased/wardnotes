@@ -14,15 +14,27 @@ import Spinner from '@/components/ui/Spinner';
 import TagFilterCombobox, { TagFilterOption } from '@/components/ui/TagFilterCombobox';
 import TopicSidebar from '@/components/topics/TopicSidebar';
 import useTopics from '@/lib/hooks/useTopics';
-import { getTagUsage, hasNotesOfType, TagUsage } from '@/lib/supabase/client';
+import { getTagUsage, supabase, TagUsage } from '@/lib/supabase/client';
 import { canonicalTagName, hasTag, tagsEqual } from '@/lib/utils/tagUtils';
+import { STATUS_LABELS, isNoteStatus } from '@/lib/utils/noteFields';
 import {
+  CONTENT_TYPES,
   CONTENT_TYPE_LABELS,
-  STATUS_LABELS,
-  contentTypeOptions,
-  isContentType,
-  isNoteStatus,
-} from '@/lib/utils/noteFields';
+  CONTENT_TYPE_PLURALS,
+  ContentType,
+  newContentHref,
+} from '@/lib/utils/contentTypes';
+import { filterArticles, filterFlashcards, filterTrials } from '@/lib/utils/contentFilters';
+import { descendantIds } from '@/lib/utils/topicTree';
+import ArticleRow from '@/components/articles/ArticleRow';
+import TrialCard from '@/components/trials/TrialCard';
+import FlashcardRow from '@/components/library/FlashcardRow';
+import useTrials from '@/lib/hooks/useTrials';
+import { getArticleReads } from '@/lib/supabase/articleReads';
+import { getAllTrialTopicIds } from '@/lib/supabase/trials';
+import { FlashcardService } from '@/services/flashcard';
+import type { ArticleRead } from '@/lib/articles/types';
+import type { Flashcard, FlashcardDeck } from '@/types/flashcard';
 import {
   EMPTY_FILTERS,
   LibraryFilters,
@@ -34,6 +46,65 @@ import {
 import { rootTopicByName } from '@/lib/utils/specialty';
 import { useAnalytics } from '@/lib/analytics/useAnalytics';
 import { useSubscription } from '@/lib/hooks/useSubscription';
+
+const CHIP_CLASS =
+  'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600';
+const CHIP_ON = 'bg-primary-600 text-white';
+const CHIP_OFF =
+  'bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-gray-700';
+
+/**
+ * Articles, trials and flashcards for the Library, each loaded the first time
+ * the content filter needs it. Failures (e.g. a table not migrated yet) leave
+ * that type empty.
+ */
+function useOtherContent(enabled: boolean, wanted: (type: ContentType) => boolean) {
+  const [articles, setArticles] = useState<ArticleRead[] | null>(null);
+  const [trialTopics, setTrialTopics] = useState<Record<string, string[]> | null>(null);
+  const [flashcards, setFlashcards] = useState<Flashcard[] | null>(null);
+  const [decks, setDecks] = useState<FlashcardDeck[]>([]);
+  const { trials, loading: trialsLoading } = useTrials();
+  const needArticles = enabled && wanted('article') && articles === null;
+  const needTrials = enabled && wanted('trial') && trialTopics === null;
+  const needFlashcards = enabled && wanted('flashcard') && flashcards === null;
+
+  useEffect(() => {
+    if (!needArticles) return;
+    getArticleReads()
+      .then(setArticles)
+      .catch(() => setArticles([]));
+  }, [needArticles]);
+
+  useEffect(() => {
+    if (!needTrials) return;
+    getAllTrialTopicIds()
+      .then(setTrialTopics)
+      .catch(() => setTrialTopics({}));
+  }, [needTrials]);
+
+  useEffect(() => {
+    if (!needFlashcards) return;
+    Promise.all([FlashcardService.getFlashcards(), FlashcardService.getDecks().catch(() => [])])
+      .then(([cards, deckList]) => {
+        setFlashcards(cards);
+        setDecks(deckList);
+      })
+      .catch(() => setFlashcards([]));
+  }, [needFlashcards]);
+
+  return {
+    articles: articles ?? [],
+    trials,
+    trialTopics: trialTopics ?? {},
+    flashcards: flashcards ?? [],
+    decks,
+    loading: {
+      article: articles === null,
+      trial: trialTopics === null || (trialsLoading && trials.length === 0),
+      flashcard: flashcards === null,
+    },
+  };
+}
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Any status' },
@@ -65,26 +136,26 @@ function NotesLibrary() {
   const [isSearching, setIsSearching] = useState(false);
   const qParam = (useSearchParams()?.get('q') || '').trim();
   const [tagUsage, setTagUsage] = useState<TagUsage[]>([]);
-  // "Trial" is retired as a type: offer it as a filter only while notes still have it
-  const [hasTrialNotes, setHasTrialNotes] = useState(false);
+  const shows = (type: ContentType) => filters.content === '' || filters.content === type;
+  const other = useOtherContent(!!user, shows);
 
+  // Notes in the topic filter (and its subtopics): articles are filed under
+  // the topics of their summary note.
+  const [topicNoteIds, setTopicNoteIds] = useState<Set<string> | null>(null);
   useEffect(() => {
-    if (!user) return;
+    setTopicNoteIds(null);
+    if (!user || !filters.topic || !shows('article')) return;
     let cancelled = false;
-    hasNotesOfType('trial')
-      .then((has) => {
-        if (!cancelled) setHasTrialNotes(has);
-      })
-      .catch(() => {});
+    supabase
+      .rpc('notes_in_topic', { p_topic_id: filters.topic })
+      .select('id')
+      .then(({ data }) => {
+        if (!cancelled) setTopicNoteIds(new Set(((data ?? []) as { id: string }[]).map((r) => r.id)));
+      });
     return () => {
       cancelled = true;
     };
-  }, [user]);
-
-  const typeOptions = contentTypeOptions(
-    'Any type',
-    hasTrialNotes || filters.contentType === 'trial' ? ['trial'] : []
-  );
+  }, [user, filters.topic, filters.content]);
 
   // Tag usage counts; refetched when the tag list changes (add/rename/delete)
   useEffect(() => {
@@ -124,7 +195,6 @@ function NotesLibrary() {
           query: next.q || undefined,
           tags: next.tags,
           status: next.status || undefined,
-          contentType: next.contentType || undefined,
           topicId: next.topic || undefined,
         });
       } else {
@@ -217,45 +287,240 @@ function NotesLibrary() {
   const topicHasSubtopics = !!filters.topic && (topicGraph.children.get(filters.topic)?.length ?? 0) > 0;
   const loading = authLoading || notesLoading || isSearching;
 
+  // Articles and trials have no labels or status; flashcards have labels but no status.
+  const applies: Record<ContentType, boolean> = {
+    note: true,
+    article: filters.tags.length === 0 && !filters.status,
+    trial: filters.tags.length === 0 && !filters.status,
+    flashcard: !filters.status,
+  };
+  const topicIds = useMemo(
+    () => (filters.topic ? descendantIds(topicGraph, filters.topic) : null),
+    [filters.topic, topicGraph]
+  );
+  const articleResults = useMemo(
+    () => (filters.topic && !topicNoteIds ? [] : filterArticles(other.articles, filters.q, filters.topic ? topicNoteIds : null)),
+    [other.articles, filters.q, filters.topic, topicNoteIds]
+  );
+  const trialResults = useMemo(
+    () => filterTrials(other.trials, filters.q, topicIds, other.trialTopics),
+    [other.trials, filters.q, topicIds, other.trialTopics]
+  );
+  const flashcardResults = useMemo(
+    () => filterFlashcards(other.flashcards, { q: filters.q, tags: filters.tags, topicIds }),
+    [other.flashcards, filters.q, filters.tags, topicIds]
+  );
+  const deckNames = useMemo(() => new Map(other.decks.map((d) => [d.id, d.name])), [other.decks]);
+
+  const counts: Record<ContentType, number | null> = {
+    note: loading ? null : notes.length,
+    article: !applies.article ? 0 : other.loading.article || (filters.topic && !topicNoteIds) ? null : articleResults.length,
+    trial: !applies.trial ? 0 : other.loading.trial ? null : trialResults.length,
+    flashcard: !applies.flashcard ? 0 : other.loading.flashcard ? null : flashcardResults.length,
+  };
+  const isLoading = (type: ContentType) => applies[type] && counts[type] === null;
+  const anyFilter = !!filters.q || hasActiveFilters;
+
+  const notApplicableMessage = (type: ContentType) =>
+    type === 'flashcard'
+      ? 'Flashcards have no status. Clear the status filter to see flashcards.'
+      : `${CONTENT_TYPE_PLURALS[type]} have no labels or status. Clear those filters to see ${CONTENT_TYPE_PLURALS[type].toLowerCase()}.`;
+
+  const renderItems = (type: ContentType) => {
+    switch (type) {
+      case 'note':
+        return (
+          <div className="note-grid">
+            {notes.map((note) => (
+              <NoteCard key={note.id} note={note} onTagClick={handleNoteTagClick} showPreview showActions />
+            ))}
+          </div>
+        );
+      case 'article':
+        return (
+          <ul className="space-y-3">
+            {articleResults.map((a) => (
+              <ArticleRow key={a.id} article={a} />
+            ))}
+          </ul>
+        );
+      case 'trial':
+        return (
+          <div className="note-grid">
+            {trialResults.map((t) => (
+              <TrialCard
+                key={t.id}
+                trial={t}
+                topicNames={(other.trialTopics[t.id] ?? [])
+                  .map((id) => topicGraph.byId.get(id)?.name)
+                  .filter((n): n is string => !!n)}
+              />
+            ))}
+          </div>
+        );
+      case 'flashcard':
+        return (
+          <ul className="p-4 bg-white rounded-lg shadow divide-y divide-gray-100 dark:bg-gray-800 dark:divide-gray-700/60">
+            {flashcardResults.map((c) => (
+              <FlashcardRow key={c.id} card={c} deckName={deckNames.get(c.deck_id)} />
+            ))}
+          </ul>
+        );
+    }
+  };
+
+  const spinner = (
+    <div className="flex items-center justify-center h-40">
+      <Spinner size="md" color="primary" />
+    </div>
+  );
+
+  /** One content type on its own (the content filter is set). */
+  const renderSingle = (type: ContentType) => {
+    if (type === 'note' && error) {
+      return (
+        <div className="p-4 text-red-700 bg-red-100 rounded-lg dark:bg-red-900 dark:text-red-200">
+          Error loading notes: {error.message}
+        </div>
+      );
+    }
+    if (isLoading(type)) return spinner;
+    if (!applies[type] || counts[type] === 0) {
+      const plural = CONTENT_TYPE_PLURALS[type].toLowerCase();
+      return (
+        <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
+          <p className="mb-4 text-gray-600 dark:text-gray-400">
+            {!applies[type]
+              ? notApplicableMessage(type)
+              : anyFilter
+                ? `No ${plural} match your search criteria.`
+                : `You don't have any ${plural} yet.`}
+          </p>
+          {anyFilter ? (
+            <Button onClick={handleClearFilters} variant="outline">
+              Clear Filters
+            </Button>
+          ) : (
+            <Link href={newContentHref(type)} passHref>
+              <Button variant="primary">New {CONTENT_TYPE_LABELS[type].toLowerCase()}</Button>
+            </Link>
+          )}
+        </div>
+      );
+    }
+    return renderItems(type);
+  };
+
+  /** Every content type, each in its own section (types with no matches are left out). */
+  const renderAll = () => {
+    const shown = CONTENT_TYPES.filter((t) => applies[t] && counts[t] !== 0);
+    if (CONTENT_TYPES.every((t) => !isLoading(t)) && shown.length === 0) {
+      return (
+        <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
+          <p className="mb-4 text-gray-600 dark:text-gray-400">
+            {anyFilter ? 'Nothing matches your search criteria.' : "You haven't added anything yet."}
+          </p>
+          {anyFilter ? (
+            <Button onClick={handleClearFilters} variant="outline">
+              Clear Filters
+            </Button>
+          ) : (
+            <Link href="/notes/new" passHref>
+              <Button variant="primary">Create Your First Note</Button>
+            </Link>
+          )}
+        </div>
+      );
+    }
+    return shown.map((type) => (
+      <section key={type} aria-labelledby={`library-${type}-heading`} className="space-y-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id={`library-${type}-heading`} className="flex items-baseline gap-2 text-lg font-medium">
+            {CONTENT_TYPE_PLURALS[type]}
+            {counts[type] !== null && (
+              <span className="text-sm font-normal text-gray-500 tabular-nums dark:text-gray-400">{counts[type]}</span>
+            )}
+          </h2>
+          <button
+            type="button"
+            onClick={() => updateFilters({ content: type })}
+            className="text-sm font-medium text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300"
+          >
+            Only {CONTENT_TYPE_PLURALS[type].toLowerCase()}
+          </button>
+        </div>
+        {type === 'note' && error ? (
+          <div className="p-4 text-red-700 bg-red-100 rounded-lg dark:bg-red-900 dark:text-red-200">
+            Error loading notes: {error.message}
+          </div>
+        ) : isLoading(type) ? (
+          spinner
+        ) : (
+          renderItems(type)
+        )}
+      </section>
+    ));
+  };
+
   const chipButtonClass =
     'ml-1 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
 
   return (
-    <PageContainer title="Notes Library">
+    <PageContainer title="Library">
       <div className="grid gap-6">
         {/* Topic tree: a sidebar on large screens, a collapsible panel on small ones.
             Topics open their page (which links back here, filtered). */}
         <TopicSidebar selectedId={filters.topic || null} />
 
         <div className="space-y-6 min-w-0">
+          {/* Content type */}
+          <div role="group" aria-label="Filter by content type" className="flex flex-wrap gap-2">
+            {(['', ...CONTENT_TYPES] as const).map((type) => {
+              const active = filters.content === type;
+              const count = type === '' ? null : counts[type];
+              return (
+                <button
+                  key={type || 'all'}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateFilters({ content: type })}
+                  className={`${CHIP_CLASS} ${active ? CHIP_ON : CHIP_OFF}`}
+                >
+                  {type === '' ? 'All' : CONTENT_TYPE_PLURALS[type]}
+                  {count !== null && (
+                    <span className={`tabular-nums ${active ? 'text-primary-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Filters (each field carries its own bottom margin, hence pb-0) */}
-          <div className="p-4 pb-0 bg-white rounded-lg shadow dark:bg-gray-800">
-            <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2 lg:grid-cols-[repeat(2,minmax(0,11rem))_1fr]">
-              <Select
-                aria-label="Type"
-                options={typeOptions}
-                value={filters.contentType}
-                onChange={(e) =>
-                  updateFilters({ contentType: isContentType(e.target.value) ? e.target.value : '' })
-                }
-              />
-              <Select
-                aria-label="Status"
-                options={STATUS_OPTIONS}
-                value={filters.status}
-                onChange={(e) =>
-                  updateFilters({ status: isNoteStatus(e.target.value) ? e.target.value : '' })
-                }
-              />
-              <div className="mb-4 sm:col-span-2 lg:col-span-1">
-                <TagFilterCombobox
-                  options={tagOptions}
-                  value={filters.tags}
-                  onChange={(next) => updateFilters({ tags: next })}
-                />
+          {(shows('note') || shows('flashcard')) && (
+            <div className="p-4 pb-0 bg-white rounded-lg shadow dark:bg-gray-800">
+              <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[minmax(0,11rem)_1fr]">
+                {shows('note') && (
+                  <Select
+                    aria-label="Status"
+                    options={STATUS_OPTIONS}
+                    value={filters.status}
+                    onChange={(e) =>
+                      updateFilters({ status: isNoteStatus(e.target.value) ? e.target.value : '' })
+                    }
+                  />
+                )}
+                <div className={`mb-4 ${shows('note') ? '' : 'sm:col-span-2'}`}>
+                  <TagFilterCombobox
+                    options={tagOptions}
+                    value={filters.tags}
+                    onChange={(next) => updateFilters({ tags: next })}
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Search indicator: the header search box is the only place to type a search */}
           {filters.q && (
@@ -304,18 +569,6 @@ function NotesLibrary() {
                   </button>
                 </div>
               )}
-              {filters.contentType && (
-                <div className="flex items-center px-3 py-1 text-sm bg-gray-100 rounded-full dark:bg-gray-700">
-                  <span>Type: {CONTENT_TYPE_LABELS[filters.contentType]}</span>
-                  <button
-                    onClick={() => updateFilters({ contentType: '' })}
-                    aria-label="Remove type filter"
-                    className={`${chipButtonClass} text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white`}
-                  >
-                    &times;
-                  </button>
-                </div>
-              )}
               {filters.status && (
                 <div className="flex items-center px-3 py-1 text-sm rounded-full bg-amber-100 dark:bg-amber-900/60">
                   <span>Status: {STATUS_LABELS[filters.status]}</span>
@@ -341,7 +594,7 @@ function NotesLibrary() {
                 </div>
               ))}
               {filters.tags.length > 1 && (
-                <span className="text-xs text-gray-500 dark:text-gray-400">(notes with all of these labels)</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">(items with all of these labels)</span>
               )}
               <button
                 onClick={handleClearFilters}
@@ -352,47 +605,13 @@ function NotesLibrary() {
             </div>
           )}
 
-          {/* Notes list */}
-          <div>
-            {loading ? (
-              <div className="flex items-center justify-center h-64">
-                <Spinner size="md" color="primary" />
-              </div>
-            ) : error ? (
-              <div className="p-4 text-red-700 bg-red-100 rounded-lg dark:bg-red-900 dark:text-red-200">
-                Error loading notes: {error.message}
-              </div>
-            ) : notes.length === 0 ? (
-              <div className="p-8 text-center bg-white rounded-lg shadow dark:bg-gray-800">
-                <p className="mb-4 text-gray-600 dark:text-gray-400">
-                  {filters.q || hasActiveFilters
-                    ? 'No notes match your search criteria.'
-                    : "You haven't created any notes yet."}
-                </p>
-
-                {filters.q || hasActiveFilters ? (
-                  <Button onClick={handleClearFilters} variant="outline">
-                    Clear Filters
-                  </Button>
-                ) : (
-                  <Link href="/notes/new" passHref>
-                    <Button variant="primary">
-                      Create Your First Note
-                    </Button>
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <div className="note-grid">
-                {notes.map((note) => (
-                  <NoteCard key={note.id} note={note} onTagClick={handleNoteTagClick} showPreview showActions />
-                ))}
-              </div>
-            )}
+          {/* Results */}
+          <div className="space-y-8">
+            {filters.content === '' ? renderAll() : renderSingle(filters.content)}
           </div>
 
           {/* Create new note button */}
-          {notes.length > 0 && (
+          {(filters.content === '' || filters.content === 'note') && notes.length > 0 && !loading && (
             <div className="flex justify-center mt-6">
               <Link href="/notes/new" passHref>
                 <Button>

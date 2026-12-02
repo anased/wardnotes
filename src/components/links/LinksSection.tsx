@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import NoteTypeIcon from '../notes/NoteTypeIcon';
+import ContentTypeIcon from '@/components/ui/ContentTypeIcon';
 import LinkPickerModal from './LinkPickerModal';
 import { PlusIcon } from '../topics/icons';
 import useTrials from '@/lib/hooks/useTrials';
@@ -88,7 +88,7 @@ export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
     return {
       href: `/notes/${other.id}`,
       title: n?.title ?? 'Note',
-      type: n?.content_type ?? null,
+      type: 'note',
       unanswered: n?.status === 'unanswered',
     };
   };
@@ -130,7 +130,7 @@ export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
                   return (
                     <li key={link.id} className="flex items-center gap-3 py-2">
                       <span className="flex items-center justify-center flex-shrink-0 w-7 h-7 rounded-md text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200">
-                        <NoteTypeIcon type={d.type} />
+                        <ContentTypeIcon type={d.type} />
                       </span>
                       <Link
                         href={d.href}

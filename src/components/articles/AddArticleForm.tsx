@@ -1,17 +1,24 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { addArticle, type AddArticleResult } from '@/lib/supabase/articleReads';
 
 interface AddArticleFormProps {
   onAdded: (result: AddArticleResult) => void;
+  /** Focus the box (e.g. arriving from "New content" > Article). Re-focuses each time it turns true. */
+  autoFocus?: boolean;
 }
 
 /** "Add article" box: a PMID, DOI, PMC ID or link, then the primer (about 10 s). */
-export default function AddArticleForm({ onAdded }: AddArticleFormProps) {
+export default function AddArticleForm({ onAdded, autoFocus = false }: AddArticleFormProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState('');
+
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, [autoFocus]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,6 +43,7 @@ export default function AddArticleForm({ onAdded }: AddArticleFormProps) {
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="flex-1">
           <Input
+            ref={inputRef}
             aria-label="Article PMID, DOI or link"
             placeholder="Paste a PMID, DOI, or PubMed / journal link"
             value={source}

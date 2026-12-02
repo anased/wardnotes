@@ -29,7 +29,6 @@ function makeNote(overrides: Partial<Note> = {}): Note {
     content: {},
     tags: ['END', 'Stroke', 'Clinical pearls', 'RITE', 'ICH'],
     status: 'answered',
-    content_type: 'question',
     created_at: '2026-11-01T10:00:00Z',
     ...overrides,
   };
