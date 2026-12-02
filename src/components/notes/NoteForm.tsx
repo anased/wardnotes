@@ -17,6 +17,7 @@ import { useNotification } from '@/lib/context/NotificationContext';
 import type { LinkDraftWithTitle } from '../links/NoteLinksField';
 import useTrials from '@/lib/hooks/useTrials';
 import { getNoteSummaries, getOutgoingLinks, saveOutgoingNoteLinks } from '@/lib/supabase/noteLinks';
+import { getArticleTitles } from '@/lib/supabase/articleReads';
 import { draftKey, isLinkRelation } from '@/lib/utils/noteLinks';
 import { trialLabel } from '@/lib/utils/trials';
 import { useAnalytics } from '@/lib/analytics/useAnalytics';
@@ -150,7 +151,7 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
           (l): l is Record<string, unknown> & LinkDraftWithTitle =>
             !!l &&
             isLinkRelation(l.relation) &&
-            (l.target_type === 'note' || l.target_type === 'trial') &&
+            (l.target_type === 'note' || l.target_type === 'trial' || l.target_type === 'article') &&
             typeof l.target_id === 'string'
         ).map((l) => ({ relation: l.relation, target_type: l.target_type, target_id: l.target_id, title: String(l.title ?? '') }));
         if (restored.length > 0 || initialData.id) {
@@ -174,9 +175,12 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
     let cancelled = false;
     getOutgoingLinks('note', initialData.id)
       .then(async (links) => {
-        const noteTitles = await getNoteSummaries(
-          links.filter((l) => l.target_type === 'note').map((l) => l.target_id)
-        );
+        const [noteTitles, articleTitles] = await Promise.all([
+          getNoteSummaries(links.filter((l) => l.target_type === 'note').map((l) => l.target_id)),
+          getArticleTitles(links.filter((l) => l.target_type === 'article').map((l) => l.target_id)).catch(
+            () => ({}) as Record<string, string>
+          ),
+        ]);
         if (cancelled) return;
         setSavedLinkKeys(links.map(draftKey));
         if (!linksFromDraftRef.current) {
@@ -185,7 +189,12 @@ export default function NoteForm({ initialData = {}, isEditing = false, initialT
               relation: l.relation,
               target_type: l.target_type,
               target_id: l.target_id,
-              title: l.target_type === 'note' ? noteTitles[l.target_id]?.title ?? 'Note' : '',
+              title:
+                l.target_type === 'note'
+                  ? noteTitles[l.target_id]?.title ?? 'Note'
+                  : l.target_type === 'article'
+                    ? articleTitles[l.target_id] ?? 'Article'
+                    : '',
             }))
           );
         }

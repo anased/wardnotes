@@ -23,6 +23,15 @@ export default function ArticleRow({ article }: { article: ArticleRead }) {
         {article.status === 'reading' && article.progress && (
           <p className="mt-1 text-sm font-medium text-primary-700 dark:text-primary-300">{progressLabel(article.progress)}</p>
         )}
+        {(article.tags ?? []).length > 0 && (
+          <p className="flex flex-wrap gap-1 mt-2">
+            {(article.tags ?? []).map((tag) => (
+              <span key={tag} className="px-2 py-0.5 text-xs text-green-800 bg-green-100 rounded-full dark:bg-green-900 dark:text-green-200">
+                {tag}
+              </span>
+            ))}
+          </p>
+        )}
         {article.primer?.bottomLine && (
           <p className="mt-2 text-sm text-gray-700 line-clamp-2 dark:text-gray-300">{article.primer.bottomLine}</p>
         )}

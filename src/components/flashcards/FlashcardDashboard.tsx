@@ -23,7 +23,7 @@ export function FlashcardDashboard({ createRequest, onCreateRequestHandled }: Fl
   const [deckStats, setDeckStats] = useState<Record<string, DeckStats>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [createTopicId, setCreateTopicId] = useState<string | null>(null);
+  const [createTopicIds, setCreateTopicIds] = useState<string[]>([]);
   const [isDeckManagementOpen, setIsDeckManagementOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState<FlashcardDeck | null>(null);
   const [studyingDeck, setStudyingDeck] = useState<FlashcardDeck | null>(null);
@@ -77,7 +77,7 @@ export function FlashcardDashboard({ createRequest, onCreateRequestHandled }: Fl
 
   useEffect(() => {
     if (!createRequest) return;
-    setCreateTopicId(createRequest.topicId);
+    setCreateTopicIds(createRequest.topicId ? [createRequest.topicId] : []);
     setIsCreateModalOpen(true);
     onCreateRequestHandled?.();
   }, [createRequest]);
@@ -324,10 +324,10 @@ export function FlashcardDashboard({ createRequest, onCreateRequestHandled }: Fl
         isOpen={isCreateModalOpen}
         onClose={() => {
           setIsCreateModalOpen(false);
-          setCreateTopicId(null);
+          setCreateTopicIds([]);
         }}
         decks={decks}
-        initialTopicId={createTopicId}
+        initialTopicIds={createTopicIds}
         onFlashcardCreated={loadDecks}
       />
 

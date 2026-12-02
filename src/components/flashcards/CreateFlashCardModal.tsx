@@ -2,8 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import Button from '@/components/ui/Button';
 import TagInput from '@/components/ui/TagInput';
-import useTags from '@/lib/hooks/useTags';
-import FlashcardTopicField from './FlashcardTopicField';
+import useLabels from '@/lib/hooks/useLabels';
+import TopicSelect from '@/components/topics/TopicSelect';
+import { setTopicsFor } from '@/lib/supabase/contentTopics';
 import { FlashcardService } from '@/services/flashcard';
 import { DeckManagementModal } from './DeckManagementModal';
 import { ClozeEditor } from './ClozeEditor'; // Import the new component
@@ -19,8 +20,8 @@ interface CreateFlashcardModalProps {
   noteTags?: string[];
   referenceText?: string;
   initialCardType?: FlashcardType;
-  /** Topic to file the card under (e.g. the topic page it was created from). */
-  initialTopicId?: string | null;
+  /** Topics to file the card under (e.g. the topic page or note it was created from). */
+  initialTopicIds?: string[];
 }
 
 export function CreateFlashcardModal({
@@ -33,25 +34,25 @@ export function CreateFlashcardModal({
   noteTags = [],
   referenceText,
   initialCardType,
-  initialTopicId,
+  initialTopicIds,
 }: CreateFlashcardModalProps) {
-  const { tags: allTags } = useTags();
-  const labelSuggestions = allTags.map((t) => t.name);
+  const { suggestions: labelSuggestions, prepare: prepareLabels } = useLabels();
+  const initialTopicKey = (initialTopicIds ?? []).join(',');
   const [cardType, setCardType] = useState<FlashcardType>(initialCardType || 'front_back');
   const [deckId, setDeckId] = useState(selectedDeckId || '');
   const [frontContent, setFrontContent] = useState('');
   const [backContent, setBackContent] = useState('');
   const [clozeContent, setClozeContent] = useState('');
   const [tags, setTags] = useState<string[]>(noteTags);
-  const [topicId, setTopicId] = useState(initialTopicId ?? '');
+  const [topicIds, setTopicIds] = useState<string[]>(initialTopicIds ?? []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeckManagement, setShowDeckManagement] = useState(false);
 
-  // Each time the modal opens, start from the given topic
+  // Each time the modal opens, start from the given topics
   useEffect(() => {
-    if (isOpen) setTopicId(initialTopicId ?? '');
-  }, [isOpen, initialTopicId]);
+    if (isOpen) setTopicIds(initialTopicIds ?? []);
+  }, [isOpen, initialTopicKey]);
 
   // Pre-fill cloze content when reference text is provided and card type is cloze
   useEffect(() => {
@@ -95,16 +96,21 @@ export function CreateFlashcardModal({
       setIsLoading(true);
       setError('');
 
-      await FlashcardService.createFlashcard({
+      const card = await FlashcardService.createFlashcard({
         deck_id: deckId,
         note_id: noteId,
         card_type: cardType,
         front_content: cardType === 'front_back' ? frontContent : undefined,
         back_content: cardType === 'front_back' ? backContent : undefined,
         cloze_content: cardType === 'cloze' ? clozeContent : undefined,
-        tags: tags.length > 0 ? tags : noteTags,
-        topic_id: topicId || null,
+        tags: await prepareLabels(tags.length > 0 ? tags : noteTags),
       });
+      if (topicIds.length > 0) {
+        // The card is saved even if its topics can't be (e.g. migration not applied yet)
+        await setTopicsFor('flashcard', card.id, topicIds).catch((err) =>
+          console.error('Error saving flashcard topics:', err)
+        );
+      }
 
       onFlashcardCreated();
       onClose();
@@ -114,7 +120,7 @@ export function CreateFlashcardModal({
       setBackContent('');
       setClozeContent('');
       setTags([]);
-      setTopicId(initialTopicId ?? '');
+      setTopicIds(initialTopicIds ?? []);
     } catch (error) {
       console.error('Failed to create flashcard:', error);
       setError('Failed to create flashcard. Please try again.');
@@ -281,8 +287,8 @@ export function CreateFlashcardModal({
             />
           )}
 
-          {/* Topic */}
-          <FlashcardTopicField value={topicId} onChange={setTopicId} />
+          {/* Topics */}
+          <TopicSelect label="Topics" value={topicIds} onChange={setTopicIds} placeholder="Search topics or synonyms…" />
 
           {/* Labels */}
           <TagInput label="Labels" value={tags} onChange={setTags} suggestions={labelSuggestions} />

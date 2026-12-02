@@ -15,21 +15,23 @@ import {
 } from '@/lib/supabase/noteLinks';
 import { Endpoint, draftKey, groupLinks } from '@/lib/utils/noteLinks';
 import { trialLabel } from '@/lib/utils/trials';
+import { getArticleTitles } from '@/lib/supabase/articleReads';
 
 interface LinksSectionProps {
   self: Endpoint;
-  /** "This note" or the trial's label, for the picker's preview sentence. */
+  /** "This note", the trial's label or "This article", for the picker's preview sentence. */
   selfLabel: string;
 }
 
 /**
- * Labeled links to and from a note or trial, in both directions:
+ * Labeled links to and from a note, trial or article, in both directions:
  * "Answers …" / "Answered by …", "Cites …" / "Cited by …".
  */
 export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
   const { byId: trialsById } = useTrials();
   const [links, setLinks] = useState<NoteLink[]>([]);
   const [notes, setNotes] = useState<Record<string, LinkedNoteSummary>>({});
+  const [articleTitles, setArticleTitles] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showPicker, setShowPicker] = useState(false);
@@ -37,13 +39,18 @@ export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
   const load = useCallback(async () => {
     try {
       const rows = await getLinksFor(self.type, self.id);
-      const noteIds = new Set<string>();
+      const ids = { note: new Set<string>(), article: new Set<string>(), trial: new Set<string>() };
       for (const l of rows) {
-        if (l.source_type === 'note') noteIds.add(l.source_id);
-        if (l.target_type === 'note') noteIds.add(l.target_id);
+        ids[l.source_type].add(l.source_id);
+        ids[l.target_type].add(l.target_id);
       }
-      noteIds.delete(self.id);
-      setNotes(await getNoteSummaries([...noteIds]));
+      ids[self.type].delete(self.id);
+      const [noteRows, articleRows] = await Promise.all([
+        getNoteSummaries([...ids.note]),
+        getArticleTitles([...ids.article]),
+      ]);
+      setNotes(noteRows);
+      setArticleTitles(articleRows);
       setLinks(rows);
       setError('');
     } catch (err) {
@@ -84,6 +91,9 @@ export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
       const t = trialsById.get(other.id);
       return { href: `/trials/${other.id}`, title: t ? trialLabel(t) : 'Trial', type: 'trial', unanswered: false };
     }
+    if (other.type === 'article') {
+      return { href: `/reading/${other.id}`, title: articleTitles[other.id] ?? 'Article', type: 'article', unanswered: false };
+    }
     const n = notes[other.id];
     return {
       href: `/notes/${other.id}`,
@@ -117,7 +127,7 @@ export default function LinksSection({ self, selfLabel }: LinksSectionProps) {
         </div>
       ) : groups.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          No links yet. Link related notes and trials, e.g. a note that answers a question or cites a trial.
+          No links yet. Link related notes, trials and articles, e.g. a note that answers a question or cites a trial.
         </p>
       ) : (
         <div className="p-4 space-y-4 bg-white rounded-lg shadow dark:bg-gray-800">

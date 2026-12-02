@@ -14,7 +14,7 @@ import Spinner from '@/components/ui/Spinner';
 import TagFilterCombobox, { TagFilterOption } from '@/components/ui/TagFilterCombobox';
 import TopicSidebar from '@/components/topics/TopicSidebar';
 import useTopics from '@/lib/hooks/useTopics';
-import { getTagUsage, supabase, TagUsage } from '@/lib/supabase/client';
+import { getTagUsage, TagUsage } from '@/lib/supabase/client';
 import { canonicalTagName, hasTag, tagsEqual } from '@/lib/utils/tagUtils';
 import { STATUS_LABELS, isNoteStatus } from '@/lib/utils/noteFields';
 import {
@@ -32,6 +32,7 @@ import FlashcardRow from '@/components/library/FlashcardRow';
 import useTrials from '@/lib/hooks/useTrials';
 import { getArticleReads } from '@/lib/supabase/articleReads';
 import { getAllTrialTopicIds } from '@/lib/supabase/trials';
+import { getTopicIdsFor } from '@/lib/supabase/contentTopics';
 import { FlashcardService } from '@/services/flashcard';
 import type { ArticleRead } from '@/lib/articles/types';
 import type { Flashcard, FlashcardDeck } from '@/types/flashcard';
@@ -60,8 +61,10 @@ const CHIP_OFF =
  */
 function useOtherContent(enabled: boolean, wanted: (type: ContentType) => boolean) {
   const [articles, setArticles] = useState<ArticleRead[] | null>(null);
+  const [articleTopics, setArticleTopics] = useState<Record<string, string[]>>({});
   const [trialTopics, setTrialTopics] = useState<Record<string, string[]> | null>(null);
   const [flashcards, setFlashcards] = useState<Flashcard[] | null>(null);
+  const [flashcardTopics, setFlashcardTopics] = useState<Record<string, string[]>>({});
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const { trials, loading: trialsLoading } = useTrials();
   const needArticles = enabled && wanted('article') && articles === null;
@@ -70,8 +73,12 @@ function useOtherContent(enabled: boolean, wanted: (type: ContentType) => boolea
 
   useEffect(() => {
     if (!needArticles) return;
-    getArticleReads()
-      .then(setArticles)
+    // Topics are optional: before the migration there are none
+    Promise.all([getArticleReads(), getTopicIdsFor('article').catch(() => ({}))])
+      .then(([list, topics]) => {
+        setArticleTopics(topics);
+        setArticles(list);
+      })
       .catch(() => setArticles([]));
   }, [needArticles]);
 
@@ -84,8 +91,13 @@ function useOtherContent(enabled: boolean, wanted: (type: ContentType) => boolea
 
   useEffect(() => {
     if (!needFlashcards) return;
-    Promise.all([FlashcardService.getFlashcards(), FlashcardService.getDecks().catch(() => [])])
-      .then(([cards, deckList]) => {
+    Promise.all([
+      FlashcardService.getFlashcards(),
+      FlashcardService.getDecks().catch(() => []),
+      getTopicIdsFor('flashcard').catch(() => ({})),
+    ])
+      .then(([cards, deckList, topics]) => {
+        setFlashcardTopics(topics);
         setFlashcards(cards);
         setDecks(deckList);
       })
@@ -94,9 +106,11 @@ function useOtherContent(enabled: boolean, wanted: (type: ContentType) => boolea
 
   return {
     articles: articles ?? [],
+    articleTopics,
     trials,
     trialTopics: trialTopics ?? {},
     flashcards: flashcards ?? [],
+    flashcardTopics,
     decks,
     loading: {
       article: articles === null,
@@ -138,24 +152,6 @@ function NotesLibrary() {
   const [tagUsage, setTagUsage] = useState<TagUsage[]>([]);
   const shows = (type: ContentType) => filters.content === '' || filters.content === type;
   const other = useOtherContent(!!user, shows);
-
-  // Notes in the topic filter (and its subtopics): articles are filed under
-  // the topics of their summary note.
-  const [topicNoteIds, setTopicNoteIds] = useState<Set<string> | null>(null);
-  useEffect(() => {
-    setTopicNoteIds(null);
-    if (!user || !filters.topic || !shows('article')) return;
-    let cancelled = false;
-    supabase
-      .rpc('notes_in_topic', { p_topic_id: filters.topic })
-      .select('id')
-      .then(({ data }) => {
-        if (!cancelled) setTopicNoteIds(new Set(((data ?? []) as { id: string }[]).map((r) => r.id)));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, filters.topic, filters.content]);
 
   // Tag usage counts; refetched when the tag list changes (add/rename/delete)
   useEffect(() => {
@@ -287,34 +283,35 @@ function NotesLibrary() {
   const topicHasSubtopics = !!filters.topic && (topicGraph.children.get(filters.topic)?.length ?? 0) > 0;
   const loading = authLoading || notesLoading || isSearching;
 
-  // Articles and trials have no labels or status; flashcards have labels but no status.
+  // Only notes have a status.
   const applies: Record<ContentType, boolean> = {
     note: true,
-    article: filters.tags.length === 0 && !filters.status,
-    trial: filters.tags.length === 0 && !filters.status,
+    article: !filters.status,
+    trial: !filters.status,
     flashcard: !filters.status,
   };
   const topicIds = useMemo(
     () => (filters.topic ? descendantIds(topicGraph, filters.topic) : null),
     [filters.topic, topicGraph]
   );
+  const fieldFilters = useMemo(() => ({ q: filters.q, tags: filters.tags, topicIds }), [filters.q, filters.tags, topicIds]);
   const articleResults = useMemo(
-    () => (filters.topic && !topicNoteIds ? [] : filterArticles(other.articles, filters.q, filters.topic ? topicNoteIds : null)),
-    [other.articles, filters.q, filters.topic, topicNoteIds]
+    () => filterArticles(other.articles, fieldFilters, other.articleTopics),
+    [other.articles, fieldFilters, other.articleTopics]
   );
   const trialResults = useMemo(
-    () => filterTrials(other.trials, filters.q, topicIds, other.trialTopics),
-    [other.trials, filters.q, topicIds, other.trialTopics]
+    () => filterTrials(other.trials, fieldFilters, other.trialTopics),
+    [other.trials, fieldFilters, other.trialTopics]
   );
   const flashcardResults = useMemo(
-    () => filterFlashcards(other.flashcards, { q: filters.q, tags: filters.tags, topicIds }),
-    [other.flashcards, filters.q, filters.tags, topicIds]
+    () => filterFlashcards(other.flashcards, fieldFilters, other.flashcardTopics),
+    [other.flashcards, fieldFilters, other.flashcardTopics]
   );
   const deckNames = useMemo(() => new Map(other.decks.map((d) => [d.id, d.name])), [other.decks]);
 
   const counts: Record<ContentType, number | null> = {
     note: loading ? null : notes.length,
-    article: !applies.article ? 0 : other.loading.article || (filters.topic && !topicNoteIds) ? null : articleResults.length,
+    article: !applies.article ? 0 : other.loading.article ? null : articleResults.length,
     trial: !applies.trial ? 0 : other.loading.trial ? null : trialResults.length,
     flashcard: !applies.flashcard ? 0 : other.loading.flashcard ? null : flashcardResults.length,
   };
@@ -322,9 +319,7 @@ function NotesLibrary() {
   const anyFilter = !!filters.q || hasActiveFilters;
 
   const notApplicableMessage = (type: ContentType) =>
-    type === 'flashcard'
-      ? 'Flashcards have no status. Clear the status filter to see flashcards.'
-      : `${CONTENT_TYPE_PLURALS[type]} have no labels or status. Clear those filters to see ${CONTENT_TYPE_PLURALS[type].toLowerCase()}.`;
+    `${CONTENT_TYPE_PLURALS[type]} have no status. Clear the status filter to see ${CONTENT_TYPE_PLURALS[type].toLowerCase()}.`;
 
   const renderItems = (type: ContentType) => {
     switch (type) {
@@ -498,29 +493,27 @@ function NotesLibrary() {
           </div>
 
           {/* Filters (each field carries its own bottom margin, hence pb-0) */}
-          {(shows('note') || shows('flashcard')) && (
-            <div className="p-4 pb-0 bg-white rounded-lg shadow dark:bg-gray-800">
-              <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[minmax(0,11rem)_1fr]">
-                {shows('note') && (
-                  <Select
-                    aria-label="Status"
-                    options={STATUS_OPTIONS}
-                    value={filters.status}
-                    onChange={(e) =>
-                      updateFilters({ status: isNoteStatus(e.target.value) ? e.target.value : '' })
-                    }
-                  />
-                )}
-                <div className={`mb-4 ${shows('note') ? '' : 'sm:col-span-2'}`}>
-                  <TagFilterCombobox
-                    options={tagOptions}
-                    value={filters.tags}
-                    onChange={(next) => updateFilters({ tags: next })}
-                  />
-                </div>
+          <div className="p-4 pb-0 bg-white rounded-lg shadow dark:bg-gray-800">
+            <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[minmax(0,11rem)_1fr]">
+              {shows('note') && (
+                <Select
+                  aria-label="Status"
+                  options={STATUS_OPTIONS}
+                  value={filters.status}
+                  onChange={(e) =>
+                    updateFilters({ status: isNoteStatus(e.target.value) ? e.target.value : '' })
+                  }
+                />
+              )}
+              <div className={`mb-4 ${shows('note') ? '' : 'sm:col-span-2'}`}>
+                <TagFilterCombobox
+                  options={tagOptions}
+                  value={filters.tags}
+                  onChange={(next) => updateFilters({ tags: next })}
+                />
               </div>
             </div>
-          )}
+          </div>
 
           {/* Search indicator: the header search box is the only place to type a search */}
           {filters.q && (

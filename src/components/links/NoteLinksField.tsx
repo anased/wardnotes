@@ -52,7 +52,7 @@ export default function NoteLinksField({ noteId, value, onChange }: NoteLinksFie
                 {OUTGOING_LABELS[l.relation]}
               </span>
               <span className="flex-shrink-0 text-primary-700 dark:text-primary-300">
-                <ContentTypeIcon type={l.target_type === 'trial' ? 'trial' : null} />
+                <ContentTypeIcon type={l.target_type} />
               </span>
               <span className="flex-1 min-w-0 text-sm truncate">{l.title}</span>
               <button

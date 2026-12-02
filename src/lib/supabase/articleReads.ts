@@ -7,32 +7,68 @@ import { FlashcardService } from '@/services/flashcard';
 import type { NoteTopicLinkInput } from './types';
 
 /** Columns for lists: everything but the (large) abstract and full text. */
-const LIST_COLUMNS =
+const BASE_LIST_COLUMNS =
   'id, user_id, pmid, doi, pmcid, title, journal, year, publication_types, study_kind, full_text_source, pdf_path, status, primer, progress, note_id, trial_id, created_at, updated_at';
+const LIST_COLUMNS = `${BASE_LIST_COLUMNS}, tags`;
 
-/** Newest first. */
-export async function getArticleReads(): Promise<ArticleRead[]> {
-  const { data, error } = await supabase
-    .from('article_reads')
-    .select(LIST_COLUMNS)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as ArticleRead[];
+/** article_reads.tags is missing (content_types.sql not applied yet). */
+function isMissingTagsColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === '42703' || error.code === 'PGRST204') && /tags/.test(error.message ?? '');
 }
 
 /**
- * Articles whose summary note is one of these notes (an article is filed under
- * its summary note's topics). Newest first.
+ * Runs a list query with the labels column, and again without it on a
+ * database where the column doesn't exist yet.
  */
-export async function getArticlesForNotes(noteIds: string[]): Promise<ArticleRead[]> {
-  if (noteIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from('article_reads')
-    .select(LIST_COLUMNS)
-    .in('note_id', noteIds)
-    .order('created_at', { ascending: false });
+async function listArticles(
+  build: (columns: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>
+): Promise<ArticleRead[]> {
+  let { data, error } = await build(LIST_COLUMNS);
+  if (error && isMissingTagsColumn(error)) ({ data, error } = await build(BASE_LIST_COLUMNS));
   if (error) throw error;
-  return (data ?? []) as ArticleRead[];
+  return ((data ?? []) as ArticleRead[]).map((a) => ({ ...a, tags: a.tags ?? [] }));
+}
+
+/** Newest first. */
+export async function getArticleReads(): Promise<ArticleRead[]> {
+  return listArticles((columns) =>
+    supabase.from('article_reads').select(columns).order('created_at', { ascending: false })
+  );
+}
+
+/** The given articles, newest first. */
+export async function getArticlesByIds(ids: string[]): Promise<ArticleRead[]> {
+  if (ids.length === 0) return [];
+  return listArticles((columns) =>
+    supabase.from('article_reads').select(columns).in('id', ids).order('created_at', { ascending: false })
+  );
+}
+
+/** Saves the article's labels. */
+export async function setArticleTags(id: string, tags: string[]): Promise<void> {
+  const { error } = await supabase.from('article_reads').update({ tags }).eq('id', id);
+  if (error) throw error;
+}
+
+/** Titles of the given articles (for links). */
+export async function getArticleTitles(ids: string[]): Promise<Record<string, string>> {
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase.from('article_reads').select('id, title').in('id', ids);
+  if (error) throw error;
+  return Object.fromEntries(((data ?? []) as { id: string; title: string }[]).map((a) => [a.id, a.title]));
+}
+
+/** Articles whose title or journal contains every word of the query (recent ones when empty). */
+export async function searchArticleTitles(query: string, limit = 10): Promise<{ id: string; title: string; journal: string | null; year: number | null }[]> {
+  let q = supabase.from('article_reads').select('id, title, journal, year').order('created_at', { ascending: false }).limit(limit);
+  for (const word of query.trim().split(/\s+/).filter(Boolean)) {
+    // Strip characters PostgREST's or() syntax treats specially
+    const w = word.replace(/[,()%*\\]/g, '');
+    if (w) q = q.or(`title.ilike.%${w}%,journal.ilike.%${w}%`);
+  }
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as { id: string; title: string; journal: string | null; year: number | null }[];
 }
 
 export async function getArticleRead(id: string): Promise<ArticleRead | null> {
@@ -293,13 +329,13 @@ export async function saveReadingProgress(articleId: string, progress: ReadingPr
 
 /** Articles being read that have a saved place, most recently read first. */
 export async function getContinueReading(limit = 3): Promise<ArticleRead[]> {
-  const { data, error } = await supabase
-    .from('article_reads')
-    .select(LIST_COLUMNS)
-    .eq('status', 'reading')
-    .not('progress', 'is', null)
-    .order('updated_at', { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as ArticleRead[];
+  return listArticles((columns) =>
+    supabase
+      .from('article_reads')
+      .select(columns)
+      .eq('status', 'reading')
+      .not('progress', 'is', null)
+      .order('updated_at', { ascending: false })
+      .limit(limit)
+  );
 }

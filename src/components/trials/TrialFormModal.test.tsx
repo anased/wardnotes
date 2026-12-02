@@ -14,6 +14,10 @@ jest.mock('@/lib/supabase/trials', () => ({
   trialErrorMessage: (e: unknown) => String(e),
 }));
 jest.mock('../topics/NoteTopicPicker', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/lib/hooks/useLabels', () => ({
+  __esModule: true,
+  default: () => ({ suggestions: [], prepare: async (labels: string[]) => labels }),
+}));
 
 const candidate = (pmid: string, title: string, extra: Record<string, unknown> = {}) => ({
   pmid,

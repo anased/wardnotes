@@ -21,19 +21,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same. From a topic page the new note, trial or flashcard starts filed
   under that topic.
 - The Library has a visible content-type filter (All, Notes, Articles, Trials,
-  Flashcards, with counts). Search and the topic filter apply to every type;
-  labels apply to notes and flashcards; status applies to notes. Old `?type=`
-  links are ignored; the filter uses `?content=`.
+  Flashcards, with counts). Search, topics and labels apply to every type;
+  status applies to notes. The filter uses `?content=`; the old `?type=`
+  handling is removed.
+- Every content type can have several topics and several labels:
+  - Articles: a Topics field in the "Add article" box (pre-filled when added
+    from a topic page), and Topics and Labels on the article page. The summary
+    note starts with the article's topics.
+  - Trials: a Labels field in the trial form, shown on the trial page and
+    trial cards.
+  - Flashcards: a multi-topic field when creating a card and when editing it in
+    the flashcard list, where "Tags" is now "Labels". A card made from a note
+    starts with all of the note's topics.
+- Links now cover notes, trials and articles: an article page has a Links
+  section, and the link picker finds articles. Flashcards have no links (cards
+  made from a note are already tied to it).
 - Topic pages list everything filed under the topic in sections: Notes (in the
-  topic's sections), Trials, Articles (via their summary note's topics) and
-  Flashcards. The note-type filter chips are gone.
-- Flashcards can be filed under a topic: new flashcards have a Topic field
-  next to Labels, and editing a card in the flashcard list has a Topic field;
-  "Tags" is now "Labels" there. Existing cards are unchanged.
+  topic's sections, including article summary notes), Trials, Articles (by the
+  article's own topics) and Flashcards. The note-type filter chips are gone.
 - New article summary notes get the "article" label.
 - Migration to apply after deploying: `src/lib/supabase/migrations/content_types.sql`
-  (dry run by default; rollback next to it). Until it's applied, the type
-  labels aren't added, and flashcards are saved without a topic.
+  (dry run by default; rollback next to it). It adds `article_topics`,
+  `flashcard_topics`, labels on trials and articles, and article links; existing
+  articles get their summary note's topics. Until it's applied, the type labels
+  aren't added and article/flashcard topics, trial/article labels and article
+  links can't be saved.
 
 ### Changed - Smarter note search (December 2026)
 

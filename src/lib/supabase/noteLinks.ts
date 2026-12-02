@@ -1,4 +1,4 @@
-// Labeled links between notes and trials (note_links table).
+// Labeled links between notes, trials and articles (note_links table).
 import { supabase } from './client';
 import type { LinkEndpointType, LinkRelation, NoteLinkRow } from './types';
 import type { LinkDraft } from '../utils/noteLinks';
@@ -17,7 +17,7 @@ export interface LinkedNoteSummary {
 export function linkErrorMessage(err: unknown): string {
   const e = err as { code?: string; message?: string } | null;
   if (e?.code === '23505') return 'That link already exists.';
-  if (e?.code === '23503') return 'The linked note or trial no longer exists.';
+  if (e?.code === '23503') return 'The linked item no longer exists.';
   return e?.message || 'Something went wrong. Please try again.';
 }
 

@@ -7,7 +7,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface LibraryFilters {
   /** Text search. The other filters narrow its results. */
   q: string;
-  /** Notes (and flashcards) must have all of these labels. */
+  /** Items must have all of these labels. */
   tags: string[];
   /** Notes only. */
   status: NoteStatus | '';
@@ -37,8 +37,7 @@ export function legacyCategoryParam(search: string): string {
 
 /**
  * Reads filters from a query string: ?q=&tag=a&tag=b&status=&content=&topic=
- * Unknown status/content values are ignored (as is the retired ?type= note
- * type). Categories are retired: an old
+ * Unknown status/content values are ignored. Categories are retired: an old
  * ?category=Neurology link becomes a topic filter on the root topic with that
  * name when `findRootTopic` knows one (and no topic is given), else it is
  * ignored.

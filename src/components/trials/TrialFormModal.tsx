@@ -5,6 +5,8 @@ import Input from '../ui/Input';
 import Select from '../ui/Select';
 import Button from '../ui/Button';
 import NoteTopicPicker from '../topics/NoteTopicPicker';
+import TagInput from '../ui/TagInput';
+import useLabels from '@/lib/hooks/useLabels';
 import useTrials from '@/lib/hooks/useTrials';
 import { Trial, getTrialTopics, trialErrorMessage } from '@/lib/supabase/trials';
 import { NoteTopicLink, withTopicIds } from '@/lib/utils/noteTopicLinks';
@@ -93,6 +95,8 @@ export default function TrialFormModal({
     notes: '',
   });
   const [supersededBy, setSupersededBy] = useState('');
+  const [labels, setLabels] = useState<string[]>([]);
+  const { suggestions: labelSuggestions, prepare: prepareLabels } = useLabels();
   const [topics, setTopics] = useState<NoteTopicLink[]>([]);
   const [topicsLoaded, setTopicsLoaded] = useState(true);
   const [error, setError] = useState('');
@@ -123,6 +127,7 @@ export default function TrialFormModal({
       notes: trial?.notes ?? '',
     });
     setSupersededBy(trial?.superseded_by ?? '');
+    setLabels(trial?.tags ?? []);
     setError('');
     setConfirmDelete(false);
     setSourceInput('');
@@ -287,6 +292,9 @@ export default function TrialFormModal({
         result: text.result.trim() || null,
         notes: text.notes.trim() || null,
         superseded_by: supersededBy || null,
+        // Sent only when there is something to save, so trials still save
+        // before the labels column exists (content_types.sql)
+        ...(labels.length > 0 || (trial?.tags?.length ?? 0) > 0 ? { tags: await prepareLabels(labels) } : {}),
       };
       const links = topics.map(({ topic_id, section_id }) => ({ topic_id, section_id }));
       const saved = editing
@@ -553,6 +561,8 @@ export default function TrialFormModal({
         />
 
         <NoteTopicPicker value={topics} onChange={setTopics} showPrimary={false} label="Cited under topics" />
+
+        <TagInput label="Labels" value={labels} onChange={setLabels} suggestions={labelSuggestions} />
 
         <div className="flex items-center justify-between gap-3">
           {editing ? (

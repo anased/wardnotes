@@ -11,6 +11,8 @@ import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import PrimerCard from '@/components/articles/PrimerCard';
+import ArticleProperties from '@/components/articles/ArticleProperties';
+import LinksSection from '@/components/links/LinksSection';
 import GetPdfPanel from '@/components/articles/reader/GetPdfPanel';
 import AnnotationPanel, { filterAnnotations, type AnnotationFilter } from '@/components/articles/reader/AnnotationPanel';
 import SelectionToolbar from '@/components/articles/reader/SelectionToolbar';
@@ -325,6 +327,8 @@ function ArticlePageContent() {
           </p>
         )}
 
+        <ArticleProperties article={article} onTagsChange={(tags) => setArticle((a) => (a ? { ...a, tags } : a))} />
+
         {article.primer && <PrimerCard primer={article.primer} />}
 
         {!article.pdf_path ? (
@@ -421,6 +425,9 @@ function ArticlePageContent() {
             <NotePanel article={article} annotations={annotations} onChange={(patch) => setArticle((a) => (a ? { ...a, ...patch } : a))} />
           </>
         )}
+
+        {/* Notes, trials and other articles this article supports, cites, ... (and links to it) */}
+        <LinksSection self={{ type: 'article', id: article.id }} selfLabel="This article" />
 
         <div>
           <button type="button" onClick={() => setDeleting(true)} className="text-sm text-red-700 hover:underline dark:text-red-400">

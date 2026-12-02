@@ -39,7 +39,8 @@ import { ancestorPaths, childIds } from '@/lib/utils/topicTree';
 import NewContentMenu from '@/components/layout/NewContentMenu';
 import ArticleRow from '@/components/articles/ArticleRow';
 import FlashcardRow from '@/components/library/FlashcardRow';
-import { getArticlesForNotes } from '@/lib/supabase/articleReads';
+import { getArticlesByIds } from '@/lib/supabase/articleReads';
+import { getItemIdsInTopics } from '@/lib/supabase/contentTopics';
 import { FlashcardService } from '@/services/flashcard';
 import { newContentHref } from '@/lib/utils/contentTypes';
 import type { ArticleRead } from '@/lib/articles/types';
@@ -102,25 +103,28 @@ export default function TopicPage() {
       setError(null);
       // Articles, flashcards and decks are optional extras: if they fail (e.g.
       // a migration not applied yet) the topic still shows its notes and trials.
-      const [secs, noteLinks, total, trialRows, cards, deckList] = await Promise.all([
+      const [secs, noteLinks, total, trialRows, cards, articleRows, deckList] = await Promise.all([
         getTopicSections(topicId),
         getTopicNotes(topicId),
         supabase.rpc('notes_in_topic', { p_topic_id: topicId }, { count: 'exact', head: true }),
         getTopicTrials(topicId),
-        FlashcardService.getFlashcards({ topic_id: topicId }).catch((err) => {
-          console.error('Error loading topic flashcards:', err);
-          return [] as Flashcard[];
-        }),
+        getItemIdsInTopics('flashcard', [topicId])
+          .then((ids) => FlashcardService.getFlashcards({ ids }))
+          .catch((err) => {
+            console.error('Error loading topic flashcards:', err);
+            return [] as Flashcard[];
+          }),
+        getItemIdsInTopics('article', [topicId])
+          .then(getArticlesByIds)
+          .catch((err) => {
+            console.error('Error loading topic articles:', err);
+            return [] as ArticleRead[];
+          }),
         FlashcardService.getDecks().catch(() => [] as FlashcardDeck[]),
       ]);
       setFlashcards(cards);
+      setArticles(articleRows);
       setDecks(deckList);
-      setArticles(
-        await getArticlesForNotes(noteLinks.map((l) => l.note.id)).catch((err) => {
-          console.error('Error loading topic articles:', err);
-          return [] as ArticleRead[];
-        })
-      );
       setSections(secs);
       setLinks(noteLinks);
       setTrialLinks(trialRows);
@@ -500,7 +504,7 @@ export default function TopicPage() {
             </div>
           </section>
 
-          {/* Articles: filed under the topics of their summary note */}
+          {/* Articles filed under this topic (their summary notes are listed under Notes) */}
           <section aria-labelledby="topic-articles-heading" className="space-y-3">
             <SectionHeading id="topic-articles-heading" title="Articles" count={articles.length}>
               <Link href={newContentHref('article', topic.id)} className={ACTION_LINK}>
@@ -510,8 +514,7 @@ export default function TopicPage() {
             </SectionHeading>
             {loading ? null : articles.length === 0 ? (
               <p className="p-4 text-sm text-gray-500 bg-white rounded-lg shadow dark:bg-gray-800 dark:text-gray-400">
-                No articles filed under {topic.name} yet. An article appears here once its summary note is saved with
-                this topic.
+                No articles filed under {topic.name} yet.
               </p>
             ) : (
               <ul className="space-y-3">

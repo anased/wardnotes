@@ -184,7 +184,22 @@ export default function TrialPage() {
             )}
           </section>
 
-          {/* Notes that cite, support or critique this trial (and links from it) */}
+          {(trial.tags ?? []).length > 0 && (
+            <section aria-labelledby="trial-labels-heading" className="space-y-3">
+              <h2 id="trial-labels-heading" className="text-lg font-medium">
+                Labels
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {(trial.tags ?? []).map((tag) => (
+                  <Link key={tag} href={`/notes?content=trial&tag=${encodeURIComponent(tag)}`} className="tag">
+                    {tag}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Notes and articles that cite, support or critique this trial (and links from it) */}
           <LinksSection self={{ type: 'trial', id: trial.id }} selfLabel={trialLabel(trial)} />
         </div>
       </div>

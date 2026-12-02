@@ -76,6 +76,8 @@ export interface ArticleRead {
   full_text_source: FullTextSource;
   pdf_path: string | null;
   status: ReadStatus;
+  /** Labels. Missing before content_types.sql is applied. */
+  tags?: string[];
   primer: Primer | null;
   /** Text of each PDF page, for the AI and for matching highlights. Not loaded in lists. */
   pages?: string[] | null;

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import NoteTopicPicker from '@/components/topics/NoteTopicPicker';
 import TrialFormModal from '@/components/trials/TrialFormModal';
-import { ensurePrimary, type NoteTopicLink } from '@/lib/utils/noteTopicLinks';
+import { ensurePrimary, withTopicIds, type NoteTopicLink } from '@/lib/utils/noteTopicLinks';
+import { getTopicIdsFor } from '@/lib/supabase/contentTopics';
 import { annotationsForNote } from '@/lib/articles/note';
 import { saveSummaryNote, setArticleTrial } from '@/lib/supabase/articleReads';
 import type { Annotation, ArticleRead } from '@/lib/articles/types';
@@ -27,6 +28,21 @@ export default function NotePanel({ article, annotations, onChange }: NotePanelP
   const note = article.reader_note;
   const mine = annotationsForNote(annotations);
   const isTrial = article.study_kind === 'rct' || article.study_kind === 'trial';
+
+  // The note starts under the article's topics (it can be changed before saving)
+  const [topicsTouched, setTopicsTouched] = useState(false);
+  useEffect(() => {
+    if (article.note_id || topicsTouched) return;
+    let cancelled = false;
+    getTopicIdsFor('article', [article.id])
+      .then((byId) => {
+        if (!cancelled && !topicsTouched) setTopics(withTopicIds([], byId[article.id] ?? []));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [article.id, article.note_id]);
 
   const save = async () => {
     setSaving(true);
@@ -92,7 +108,14 @@ export default function NotePanel({ article, annotations, onChange }: NotePanelP
         </p>
       ) : (
         <>
-          <NoteTopicPicker value={topics} onChange={setTopics} label="Topics (optional)" />
+          <NoteTopicPicker
+            value={topics}
+            onChange={(next) => {
+              setTopicsTouched(true);
+              setTopics(next);
+            }}
+            label="Topics (optional)"
+          />
           <Button onClick={save} isLoading={saving}>
             Save note
           </Button>

@@ -7,12 +7,13 @@ import useTrials from '@/lib/hooks/useTrials';
 import { LinkedNoteSummary, searchNoteSummaries } from '@/lib/supabase/noteLinks';
 import { Endpoint, LINK_RELATIONS, LinkDraft, OUTGOING_LABELS, draftKey, isLinkRelation } from '@/lib/utils/noteLinks';
 import { matchTrials, trialLabel } from '@/lib/utils/trials';
-import type { LinkRelation } from '@/lib/supabase/types';
+import type { LinkEndpointType, LinkRelation } from '@/lib/supabase/types';
+import { searchArticleTitles } from '@/lib/supabase/articleReads';
 
 interface LinkPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** The note or trial the link starts from (excluded from the results). */
+  /** The note, trial or article the link starts from (excluded from the results). */
   source: Endpoint;
   /** "This note" / "POINT (2018)", for the preview sentence. */
   sourceLabel: string;
@@ -24,12 +25,13 @@ interface LinkPickerModalProps {
 
 const RELATION_OPTIONS = LINK_RELATIONS.map((r) => ({ value: r, label: OUTGOING_LABELS[r] }));
 
-/** Choose a relation type and a target note or trial. */
+/** Choose a relation type and a target note, trial or article. */
 export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, existing, onPick }: LinkPickerModalProps) {
   const { trials } = useTrials();
   const [relation, setRelation] = useState<LinkRelation>('related');
   const [query, setQuery] = useState('');
   const [notes, setNotes] = useState<LinkedNoteSummary[]>([]);
+  const [articles, setArticles] = useState<{ id: string; title: string; journal: string | null; year: number | null }[]>([]);
   const [searching, setSearching] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -46,11 +48,21 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
     let cancelled = false;
     setSearching(true);
     const timer = setTimeout(() => {
-      searchNoteSummaries(query, 15)
-        .then((rows) => {
-          if (!cancelled) setNotes(rows);
+      Promise.all([
+        searchNoteSummaries(query, 15).catch((err) => {
+          console.error('Error searching notes:', err);
+          return [] as LinkedNoteSummary[];
+        }),
+        searchArticleTitles(query, 8).catch((err) => {
+          console.error('Error searching articles:', err);
+          return [];
+        }),
+      ])
+        .then(([noteRows, articleRows]) => {
+          if (cancelled) return;
+          setNotes(noteRows);
+          setArticles(articleRows);
         })
-        .catch((err) => console.error('Error searching notes:', err))
         .finally(() => {
           if (!cancelled) setSearching(false);
         });
@@ -61,16 +73,17 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
     };
   }, [query, isOpen]);
 
-  const isTaken = (type: 'note' | 'trial', id: string) =>
+  const isTaken = (type: LinkEndpointType, id: string) =>
     (type === source.type && id === source.id) || !!existing?.has(draftKey({ relation, target_type: type, target_id: id }));
 
   const noteResults = notes.filter((n) => !isTaken('note', n.id));
+  const articleResults = articles.filter((a) => !isTaken('article', a.id));
   const trialResults = useMemo(
     () => matchTrials(trials, query, 10).filter((t) => !isTaken('trial', t.id)),
     [trials, query, relation, existing, source.id]
   );
 
-  const pick = async (type: 'note' | 'trial', id: string, title: string) => {
+  const pick = async (type: LinkEndpointType, id: string, title: string) => {
     const key = `${type}:${id}`;
     try {
       setBusyKey(key);
@@ -84,7 +97,7 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
     }
   };
 
-  const row = (type: 'note' | 'trial', id: string, title: string, subtitle: string | null) => (
+  const row = (type: LinkEndpointType, id: string, title: string, subtitle: string | null) => (
     <li key={`${type}:${id}`} className="flex items-center gap-3 px-3 py-2">
       <span className="flex items-center justify-center flex-shrink-0 w-7 h-7 rounded-md text-primary-700 bg-primary-50 dark:bg-primary-900/60 dark:text-primary-200">
         <ContentTypeIcon type={type} />
@@ -131,7 +144,7 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
               className="input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search notes and trials…"
+              placeholder="Search notes, trials and articles…"
               autoComplete="off"
             />
           </div>
@@ -147,6 +160,16 @@ export default function LinkPickerModal({ isOpen, onClose, source, sourceLabel, 
               <h4 className="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Trials</h4>
               <ul className="border border-gray-200 divide-y divide-gray-200 rounded-lg dark:border-gray-700 dark:divide-gray-700">
                 {trialResults.map((t) => row('trial', t.id, trialLabel(t), t.full_name))}
+              </ul>
+            </div>
+          )}
+          {articleResults.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">Articles</h4>
+              <ul className="border border-gray-200 divide-y divide-gray-200 rounded-lg dark:border-gray-700 dark:divide-gray-700">
+                {articleResults.map((a) =>
+                  row('article', a.id, a.title, [a.journal, a.year].filter(Boolean).join(' · ') || null)
+                )}
               </ul>
             </div>
           )}

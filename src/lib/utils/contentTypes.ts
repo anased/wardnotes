@@ -25,9 +25,8 @@ export function isContentType(value: unknown): value is ContentType {
 }
 
 /**
- * Where to create a new item of this type. With a topic, notes, trials and
- * flashcards start filed under it (articles get their topic when their
- * summary note is saved).
+ * Where to create a new item of this type. With a topic, the new item starts
+ * filed under it.
  */
 export function newContentHref(type: ContentType, topicId?: string | null): string {
   const topic = topicId ? `topic=${encodeURIComponent(topicId)}` : '';
@@ -35,7 +34,7 @@ export function newContentHref(type: ContentType, topicId?: string | null): stri
     case 'note':
       return topic ? `/notes/new?${topic}` : '/notes/new';
     case 'article':
-      return '/reading?add=1';
+      return `/reading?add=1${topic ? `&${topic}` : ''}`;
     case 'trial':
       return `/trials?new=1${topic ? `&${topic}` : ''}`;
     case 'flashcard':

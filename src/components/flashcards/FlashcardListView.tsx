@@ -3,9 +3,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import TagInput from '@/components/ui/TagInput';
-import useTags from '@/lib/hooks/useTags';
+import useLabels from '@/lib/hooks/useLabels';
 import useTopics from '@/lib/hooks/useTopics';
-import FlashcardTopicField from './FlashcardTopicField';
+import TopicSelect from '@/components/topics/TopicSelect';
+import { getTopicIdsFor, setTopicsFor } from '@/lib/supabase/contentTopics';
 import { FlashcardService } from '@/services/flashcard';
 import type { Flashcard, FlashcardDeck, FlashcardType, FlashcardStatus } from '@/types/flashcard';
 
@@ -25,15 +26,15 @@ interface EditingFlashcard {
   backContent: string;
   clozeContent: string;
   tags: string[];
-  /** '' for no topic. */
-  topicId: string;
+  topicIds: string[];
 }
 
 export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, onFlashcardUpdated }: FlashcardListViewProps) {
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
-  const { tags: allTags } = useTags();
-  const labelSuggestions = useMemo(() => allTags.map((t) => t.name), [allTags]);
+  const { suggestions: labelSuggestions, prepare: prepareLabels } = useLabels();
   const { graph: topicGraph } = useTopics();
+  // Topic ids of the listed cards (empty until loaded, or before the migration)
+  const [topicsByCard, setTopicsByCard] = useState<Record<string, string[]>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,6 +77,9 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
       const cards = await FlashcardService.getFlashcards(filters);
 
       setFlashcards(cards);
+      getTopicIdsFor('flashcard', cards.map((c) => c.id))
+        .then(setTopicsByCard)
+        .catch((err) => console.error('Error loading flashcard topics:', err));
       // Drop selections for cards that no longer exist
       setSelectedIds(prev => {
         const existing = new Set(cards.map(c => c.id));
@@ -98,7 +102,7 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
       backContent: flashcard.back_content || '',
       clozeContent: flashcard.cloze_content || '',
       tags: flashcard.tags || [],
-      topicId: flashcard.topic_id || ''
+      topicIds: topicsByCard[flashcard.id] ?? []
     });
   };
 
@@ -113,9 +117,9 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
         front_content: editingCard.cardType === 'front_back' ? editingCard.frontContent : undefined,
         back_content: editingCard.cardType === 'front_back' ? editingCard.backContent : undefined,
         cloze_content: editingCard.cardType === 'cloze' ? editingCard.clozeContent : undefined,
-        tags: editingCard.tags,
-        topic_id: editingCard.topicId || null
+        tags: await prepareLabels(editingCard.tags)
       });
+      await setTopicsFor('flashcard', editingCard.id, editingCard.topicIds);
 
       setEditingCard(null);
       await loadFlashcards();
@@ -543,10 +547,12 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
                         </div>
                       )}
 
-                      {/* Topic */}
-                      <FlashcardTopicField
-                        value={editingCard.topicId}
-                        onChange={(topicId) => setEditingCard({ ...editingCard, topicId })}
+                      {/* Topics */}
+                      <TopicSelect
+                        label="Topics"
+                        value={editingCard.topicIds}
+                        onChange={(topicIds) => setEditingCard({ ...editingCard, topicIds })}
+                        placeholder="Search topics or synonyms…"
                       />
 
                       {/* Labels */}
@@ -637,13 +643,18 @@ export function FlashcardListView({ deck, noteId, noteTitle, isOpen, onClose, on
                       )}
 
                       {/* Topic and labels */}
-                      {((flashcard.topic_id && topicGraph.byId.has(flashcard.topic_id)) || flashcard.tags?.length > 0) && (
+                      {((topicsByCard[flashcard.id] ?? []).some((id) => topicGraph.byId.has(id)) || flashcard.tags?.length > 0) && (
                         <div className="flex flex-wrap gap-1">
-                          {flashcard.topic_id && topicGraph.byId.has(flashcard.topic_id) && (
-                            <span className="inline-block px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-800 ring-1 ring-primary-200 dark:bg-primary-900/60 dark:text-primary-100 dark:ring-primary-700">
-                              Topic: {topicGraph.byId.get(flashcard.topic_id)?.name}
-                            </span>
-                          )}
+                          {(topicsByCard[flashcard.id] ?? [])
+                            .filter((id) => topicGraph.byId.has(id))
+                            .map((id) => (
+                              <span
+                                key={id}
+                                className="inline-block px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-800 ring-1 ring-primary-200 dark:bg-primary-900/60 dark:text-primary-100 dark:ring-primary-700"
+                              >
+                                {topicGraph.byId.get(id)?.name}
+                              </span>
+                            ))}
                           {(flashcard.tags ?? []).map((tag, index) => (
                             <span
                               key={index}

@@ -50,6 +50,15 @@ export default function TrialCard({ trial, topicNames, supersededBy, onEdit, onD
       {trial.result && (
         <p className="mt-2 text-sm text-gray-700 line-clamp-3 dark:text-gray-300">{trial.result}</p>
       )}
+      {(trial.tags ?? []).length > 0 && (
+        <p className="flex flex-wrap gap-1 mt-2">
+          {(trial.tags ?? []).slice(0, 4).map((tag) => (
+            <span key={tag} className="px-2 py-0.5 text-xs text-green-800 bg-green-100 rounded-full dark:bg-green-900 dark:text-green-200">
+              {tag}
+            </span>
+          ))}
+        </p>
+      )}
 
       {shown.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 pt-3 mt-auto">

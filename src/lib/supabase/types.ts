@@ -5,7 +5,7 @@ export type SubscriptionStatus = 'active' | 'canceled' | 'past_due' | 'trialing'
 export type SubscriptionPlan = 'free' | 'premium';
 
 // Topic / trial / link enums (CHECK constraints in add_topics.sql)
-export type LinkEndpointType = 'note' | 'trial';
+export type LinkEndpointType = 'note' | 'trial' | 'article';
 export type LinkRelation = 'answers' | 'supports' | 'cites' | 'critiques' | 'illustrates' | 'related';
 
 /** A row from search_topics(): the topic plus the alias that matched, if any. */
@@ -222,6 +222,8 @@ export interface Database {
           comparator: string | null;
           result: string | null;
           notes: string | null;
+          /** Labels. Missing before content_types.sql is applied. */
+          tags?: string[];
           superseded_by: string | null;
           created_at: string;
           updated_at: string;
@@ -237,6 +239,7 @@ export interface Database {
           comparator?: string | null;
           result?: string | null;
           notes?: string | null;
+          tags?: string[];
           superseded_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -252,6 +255,7 @@ export interface Database {
           comparator?: string | null;
           result?: string | null;
           notes?: string | null;
+          tags?: string[];
           superseded_by?: string | null;
           created_at?: string;
           updated_at?: string;

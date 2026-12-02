@@ -24,16 +24,16 @@ export function clozePlainText(cloze: string): string {
 }
 
 interface FlashcardLike {
+  id: string;
   card_type: string;
   front_content?: string | null;
   back_content?: string | null;
   cloze_content?: string | null;
   tags?: string[] | null;
-  topic_id?: string | null;
 }
 
 /** The text a flashcard is listed by: its front, or its cloze text. */
-export function flashcardTitle(card: FlashcardLike): string {
+export function flashcardTitle(card: Omit<FlashcardLike, 'id'>): string {
   if (card.card_type === 'cloze') return clozePlainText(card.cloze_content || '').trim();
   return (card.front_content || '').trim();
 }
@@ -47,53 +47,49 @@ export interface ContentFilterInput {
   topicIds: Set<string> | null;
 }
 
-/** Flashcards matching the search, labels (all of them) and topic. */
-export function filterFlashcards<T extends FlashcardLike>(cards: T[], f: ContentFilterInput): T[] {
+/** Item id -> the ids of the topics it is filed under. */
+export type TopicsOf = Record<string, string[]>;
+
+/** True when the item has every label and is filed under one of the topics. */
+function matchesFields(item: { id: string; tags?: string[] | null }, f: ContentFilterInput, topicsOf: TopicsOf): boolean {
+  return (
+    f.tags.every((t) => hasTag(item.tags ?? [], t)) &&
+    (!f.topicIds || (topicsOf[item.id] ?? []).some((id) => f.topicIds!.has(id)))
+  );
+}
+
+/** Flashcards matching the search (front, back, cloze), labels (all of them) and topic. */
+export function filterFlashcards<T extends FlashcardLike>(cards: T[], f: ContentFilterInput, topicsOf: TopicsOf): T[] {
   const words = searchWords(f.q);
   return cards.filter(
     (c) =>
-      f.tags.every((t) => hasTag(c.tags ?? [], t)) &&
-      (!f.topicIds || (!!c.topic_id && f.topicIds.has(c.topic_id))) &&
+      matchesFields(c, f, topicsOf) &&
       matchesWords(words, c.front_content, c.back_content, c.cloze_content && clozePlainText(c.cloze_content))
   );
 }
 
 interface ArticleLike {
+  id: string;
   title: string;
   journal?: string | null;
-  note_id?: string | null;
+  tags?: string[] | null;
 }
 
-/**
- * Articles matching the search and topic. An article is filed under the
- * topics of its summary note, so `noteIdsInTopic` holds the ids of the notes
- * in the topic (null: any topic).
- */
-export function filterArticles<T extends ArticleLike>(articles: T[], q: string, noteIdsInTopic: Set<string> | null): T[] {
-  const words = searchWords(q);
-  return articles.filter(
-    (a) =>
-      (!noteIdsInTopic || (!!a.note_id && noteIdsInTopic.has(a.note_id))) && matchesWords(words, a.title, a.journal)
-  );
+/** Articles matching the search (title, journal), labels and topic. */
+export function filterArticles<T extends ArticleLike>(articles: T[], f: ContentFilterInput, topicsOf: TopicsOf): T[] {
+  const words = searchWords(f.q);
+  return articles.filter((a) => matchesFields(a, f, topicsOf) && matchesWords(words, a.title, a.journal));
 }
 
 interface TrialLike {
   id: string;
   acronym: string;
   full_name?: string | null;
+  tags?: string[] | null;
 }
 
-/** Trials matching the search and topic (`topicsOf`: trial id -> topic ids). */
-export function filterTrials<T extends TrialLike>(
-  trials: T[],
-  q: string,
-  topicIds: Set<string> | null,
-  topicsOf: Record<string, string[]>
-): T[] {
-  const words = searchWords(q);
-  return trials.filter(
-    (t) =>
-      (!topicIds || (topicsOf[t.id] ?? []).some((id) => topicIds.has(id))) &&
-      matchesWords(words, t.acronym, t.full_name)
-  );
+/** Trials matching the search (acronym, name), labels and topic. */
+export function filterTrials<T extends TrialLike>(trials: T[], f: ContentFilterInput, topicsOf: TopicsOf): T[] {
+  const words = searchWords(f.q);
+  return trials.filter((t) => matchesFields(t, f, topicsOf) && matchesWords(words, t.acronym, t.full_name));
 }

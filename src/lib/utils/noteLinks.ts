@@ -1,4 +1,4 @@
-/** Labeled links between notes and trials, read in both directions. */
+/** Labeled links between notes, trials and articles, read in both directions. */
 import type { LinkEndpointType, LinkRelation } from '../supabase/types';
 
 export const LINK_RELATIONS: LinkRelation[] = ['answers', 'supports', 'cites', 'critiques', 'illustrates', 'related'];

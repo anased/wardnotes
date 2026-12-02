@@ -23,10 +23,6 @@ describe('parseLibraryParams', () => {
     });
   });
 
-  test('ignores the retired ?type= note type', () => {
-    expect(parseLibraryParams('?type=question')).toEqual(EMPTY_FILTERS);
-  });
-
   test('reads a topic id and ignores anything that is not one', () => {
     const id = '0b9b7a52-3c1e-4f43-9d0e-6a1d2c3b4a5f';
     expect(parseLibraryParams(`?topic=${id}`).topic).toBe(id);

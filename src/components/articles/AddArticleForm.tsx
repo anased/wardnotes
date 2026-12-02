@@ -3,18 +3,27 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import TopicSelect from '@/components/topics/TopicSelect';
 import { addArticle, type AddArticleResult } from '@/lib/supabase/articleReads';
+import { addTopicsTo } from '@/lib/supabase/contentTopics';
 
 interface AddArticleFormProps {
   onAdded: (result: AddArticleResult) => void;
   /** Focus the box (e.g. arriving from "New content" > Article). Re-focuses each time it turns true. */
   autoFocus?: boolean;
+  /** Topics to start with (e.g. arriving from a topic page). */
+  initialTopicIds?: string[];
 }
 
 /** "Add article" box: a PMID, DOI, PMC ID or link, then the primer (about 10 s). */
-export default function AddArticleForm({ onAdded, autoFocus = false }: AddArticleFormProps) {
+export default function AddArticleForm({ onAdded, autoFocus = false, initialTopicIds }: AddArticleFormProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState('');
+  const [topicIds, setTopicIds] = useState<string[]>(initialTopicIds ?? []);
+
+  useEffect(() => {
+    if (initialTopicIds?.length) setTopicIds((ids) => [...new Set([...ids, ...initialTopicIds])]);
+  }, [initialTopicIds?.join(',')]);
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -29,7 +38,12 @@ export default function AddArticleForm({ onAdded, autoFocus = false }: AddArticl
     setError('');
     try {
       const result = await addArticle(source.trim());
+      // An article already in the list keeps its topics and gains these
+      await addTopicsTo('article', result.article.id, topicIds).catch((err) =>
+        console.error('Error saving article topics:', err)
+      );
       setSource('');
+      setTopicIds([]);
       onAdded(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
@@ -58,6 +72,12 @@ export default function AddArticleForm({ onAdded, autoFocus = false }: AddArticl
           </Button>
         </div>
       </div>
+      <TopicSelect
+        label="Topics (optional)"
+        value={topicIds}
+        onChange={setTopicIds}
+        placeholder="File it under topics…"
+      />
       {error ? (
         <p role="alert" className="-mt-2 text-sm text-red-700 dark:text-red-400">
           {error}

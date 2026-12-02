@@ -15,10 +15,10 @@ describe('content types', () => {
     expect(newContentHref('flashcard')).toBe('/flashcards?new=1');
   });
 
-  it('carries the topic where the page can use it', () => {
+  it('carries the topic', () => {
     expect(newContentHref('note', 't1')).toBe('/notes/new?topic=t1');
     expect(newContentHref('trial', 't1')).toBe('/trials?new=1&topic=t1');
     expect(newContentHref('flashcard', 't1')).toBe('/flashcards?new=1&topic=t1');
-    expect(newContentHref('article', 't1')).toBe('/reading?add=1');
+    expect(newContentHref('article', 't1')).toBe('/reading?add=1&topic=t1');
   });
 });

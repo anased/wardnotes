@@ -342,7 +342,7 @@ export default function NotePropertiesBar({
           key={draftKey(l)}
           className={`${chipBase} pl-3 pr-2 text-gray-700 bg-white border border-gray-300 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200`}
         >
-          <ContentTypeIcon type={l.target_type === 'trial' ? 'trial' : null} className="w-3.5 h-3.5 shrink-0" decorative />
+          <ContentTypeIcon type={l.target_type} className="w-3.5 h-3.5 shrink-0" decorative />
           <span className="truncate">
             {OUTGOING_LABELS[l.relation]} {l.title}
           </span>
