@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { annotationLabel } from '@/lib/articles/note';
-import type { Annotation } from '@/lib/articles/types';
-import { colorFor } from './colors';
+import { HIGHLIGHT_COLORS, type Annotation, type HighlightColor } from '@/lib/articles/types';
+import { PICKER_COLORS, colorFor } from './colors';
 
 export type AnnotationFilter = 'all' | 'must' | 'mine';
 
@@ -15,6 +15,8 @@ interface AnnotationPanelProps {
   onSelect: (a: Annotation) => void;
   onEditNote: (a: Annotation, note: string) => Promise<void>;
   onMakeQuestion: (a: Annotation) => void;
+  /** Change the colour of one of the user's own highlights. */
+  onRecolor?: (a: Annotation, color: HighlightColor) => Promise<void>;
   onDelete: (a: Annotation) => Promise<void>;
   /** Open the note editor on this annotation (e.g. right after "Add note" in the PDF). */
   editRequest?: { id: string; nonce: number } | null;
@@ -41,6 +43,7 @@ export default function AnnotationPanel({
   onSelect,
   onEditNote,
   onMakeQuestion,
+  onRecolor,
   onDelete,
   editRequest,
 }: AnnotationPanelProps) {
@@ -166,6 +169,27 @@ export default function AnnotationPanel({
                 <button type="button" className="text-xs font-medium text-red-700 hover:underline dark:text-red-400" onClick={() => onDelete(a)}>
                   {a.source === 'ai' ? 'Hide' : 'Delete'}
                 </button>
+                {onRecolor && a.source === 'user' && a.kind === 'highlight' && (
+                  <span role="group" aria-label="Highlight colour" className="flex items-center gap-1 ml-auto">
+                    {HIGHLIGHT_COLORS.map((c) => {
+                      const current = (a.color ?? 'yellow') === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => !current && onRecolor(a, c)}
+                          aria-label={`Colour ${PICKER_COLORS[c].label.toLowerCase()}`}
+                          aria-pressed={current}
+                          title={PICKER_COLORS[c].label}
+                          className={`w-4 h-4 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
+                            current ? 'ring-2 ring-gray-700 ring-offset-1 dark:ring-gray-200 dark:ring-offset-gray-800' : ''
+                          }`}
+                          style={{ background: PICKER_COLORS[c].dot }}
+                        />
+                      );
+                    })}
+                  </span>
+                )}
               </div>
             </li>
           ))}

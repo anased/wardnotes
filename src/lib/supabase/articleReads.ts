@@ -1,7 +1,7 @@
 // Data access for the Deep Read Reading list (see migrations/add_article_reads.sql).
 import { supabase, createNote, type Note } from './client';
 import { saveNoteTopics } from './noteTopics';
-import type { Annotation, ArticleRead, HighlightRect, ReadStatus, ReadingProgress } from '@/lib/articles/types';
+import type { Annotation, ArticleRead, HighlightColor, HighlightRect, ReadStatus, ReadingProgress } from '@/lib/articles/types';
 import { buildSummaryNoteContent } from '@/lib/articles/note';
 import { FlashcardService } from '@/services/flashcard';
 import type { NoteTopicLinkInput } from './types';
@@ -168,24 +168,37 @@ export interface NewAnnotation {
   quote: string;
   rects: HighlightRect[];
   kind: 'highlight' | 'note' | 'question';
+  color?: HighlightColor | null;
   note?: string | null;
   question?: string | null;
   answer?: string | null;
 }
 
+/** The color column is missing (add_annotation_color.sql not applied yet). */
+function isMissingColorColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === 'PGRST204' || error.code === '42703') && /color/.test(error.message ?? '');
+}
+
 export async function createAnnotation(articleId: string, input: NewAnnotation): Promise<Annotation> {
-  const { data, error } = await supabase
-    .from('article_annotations')
-    .insert({ article_read_id: articleId, source: 'user', ...input })
-    .select()
-    .single();
+  const insert = (row: Omit<NewAnnotation, 'color'> & { color?: HighlightColor | null }) =>
+    supabase
+      .from('article_annotations')
+      .insert({ article_read_id: articleId, source: 'user', ...row })
+      .select()
+      .single();
+  let { data, error } = await insert(input);
+  if (error && input.color && isMissingColorColumn(error)) {
+    // Still save the highlight, in the default colour.
+    const { color: _color, ...rest } = input;
+    ({ data, error } = await insert(rest));
+  }
   if (error) throw error;
   return data as Annotation;
 }
 
 export async function updateAnnotation(
   id: string,
-  patch: Partial<Pick<Annotation, 'note' | 'question' | 'answer' | 'rects' | 'kind' | 'flashcard_id' | 'quote'>>
+  patch: Partial<Pick<Annotation, 'note' | 'question' | 'answer' | 'rects' | 'kind' | 'flashcard_id' | 'quote' | 'color'>>
 ): Promise<Annotation> {
   const { data, error } = await supabase.from('article_annotations').update(patch).eq('id', id).select().single();
   if (error) throw error;

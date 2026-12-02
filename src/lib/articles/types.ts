@@ -111,6 +111,14 @@ export type AnnotationKind = HighlightKind | 'highlight' | 'note' | 'question';
 
 export type Importance = 'must' | 'useful';
 
+/** Colours the user can pick for their own highlights. */
+export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export function isHighlightColor(value: unknown): value is HighlightColor {
+  return typeof value === 'string' && (HIGHLIGHT_COLORS as readonly string[]).includes(value);
+}
+
 /** A highlight's box on its page, as fractions of the page size (so it survives zooming). */
 export interface HighlightRect {
   x: number;
@@ -133,6 +141,8 @@ export interface Annotation {
   quote: string;
   /** Boxes on the page; empty for AI highlights until placed in the reader. */
   rects: HighlightRect[];
+  /** Colour the user picked; null uses the kind's colour (always null for AI highlights). */
+  color?: HighlightColor | null;
   note: string | null;
   question: string | null;
   answer: string | null;

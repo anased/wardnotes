@@ -42,6 +42,8 @@ import {
   type ArticleRead,
   type HighlightRect,
   type ReadStatus,
+  isHighlightColor,
+  type HighlightColor,
 } from '@/lib/articles/types';
 
 const PdfReader = dynamic(() => import('@/components/articles/reader/PdfReader'), {
@@ -54,6 +56,7 @@ const PdfReader = dynamic(() => import('@/components/articles/reader/PdfReader')
 });
 
 const linkClass = 'text-primary-600 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300';
+const HIGHLIGHT_COLOR_KEY = 'wardnotes:highlightColor';
 
 /** What the question dialog is for: an existing annotation, or text just selected in the PDF. */
 type QuestionTarget = { annotation: Annotation } | { selection: TextSelection };
@@ -80,6 +83,7 @@ function ArticlePageContent() {
   const [questionFor, setQuestionFor] = useState<QuestionTarget | null>(null);
   const [editRequest, setEditRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [highlighting, setHighlighting] = useState(false);
+  const [highlightColor, setHighlightColor] = useState<HighlightColor>('yellow');
   const [highlightError, setHighlightError] = useState('');
   const readerRef = useRef<PdfReaderHandle>(null);
   const totalPages = useRef(0);
@@ -157,13 +161,23 @@ function ArticlePageContent() {
     updateAnnotation(id, { rects }).catch((err) => console.error('Error saving highlight position:', err));
   }, []);
 
-  const addFromSelection = async (kind: 'highlight' | 'note') => {
+  // Remember the last highlight colour (localStorage isn't available during SSR).
+  useEffect(() => {
+    const saved = window.localStorage.getItem(HIGHLIGHT_COLOR_KEY);
+    if (isHighlightColor(saved)) setHighlightColor(saved);
+  }, []);
+
+  const addFromSelection = async (kind: 'highlight' | 'note', color?: HighlightColor) => {
     if (!selection) return;
     const sel = selection;
     setSelection(null);
     window.getSelection()?.removeAllRanges();
     try {
-      const created = await createAnnotation(articleId, { page: sel.page, quote: sel.quote, rects: sel.rects, kind });
+      if (color) {
+        setHighlightColor(color);
+        window.localStorage.setItem(HIGHLIGHT_COLOR_KEY, color);
+      }
+      const created = await createAnnotation(articleId, { page: sel.page, quote: sel.quote, rects: sel.rects, kind, ...(color ? { color } : {}) });
       setAnnotations((list) => [...list, created]);
       setActiveId(created.id);
       if (kind === 'note') setEditRequest({ id: created.id, nonce: Date.now() });
@@ -391,6 +405,10 @@ function ArticlePageContent() {
                     const saved = await updateAnnotation(a.id, { note: note || null });
                     setAnnotations((list) => list.map((x) => (x.id === saved.id ? saved : x)));
                   }}
+                  onRecolor={async (a, color) => {
+                    const saved = await updateAnnotation(a.id, { color });
+                    setAnnotations((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+                  }}
                   onMakeQuestion={(a) => setQuestionFor({ annotation: a })}
                   onDelete={async (a) => {
                     await deleteAnnotation(a.id);
@@ -414,7 +432,8 @@ function ArticlePageContent() {
       {selection && (
         <SelectionToolbar
           selection={selection}
-          onHighlight={() => addFromSelection('highlight')}
+          color={highlightColor}
+          onHighlight={(color) => addFromSelection('highlight', color)}
           onNote={() => addFromSelection('note')}
           onQuestion={() => {
             setQuestionFor({ selection });
