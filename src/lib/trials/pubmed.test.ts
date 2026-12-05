@@ -102,7 +102,16 @@ describe('parsePubmedXml', () => {
         'METHODS: We randomly assigned 1,000 adults (age ≥18 years) within 12 h.',
         'RESULTS: Events occurred in 5.0% vs 6.5% (HR 0.75; 95% CI, 0.59 to 0.95; P=0.02); CO2 levels <40.',
       ].join('\n\n'),
+      nctIds: [],
     });
+  });
+
+  it('collects ClinicalTrials.gov numbers from the data bank list and abstract, once each', () => {
+    const xml = FIXTURE.replace(
+      '</Article>',
+      '<DataBankList><DataBank><DataBankName>ClinicalTrials.gov</DataBankName><AccessionNumberList><AccessionNumber>NCT00716079</AccessionNumber></AccessionNumberList></DataBank></DataBankList></Article>'
+    ).replace('within 12&#160;h.', 'within 12&#160;h (NCT00716079, NCT01234567).');
+    expect(parsePubmedXml(xml)?.nctIds).toEqual(['NCT00716079', 'NCT01234567']);
   });
 
   it('uses the DOI from PubmedData when there is no ELocationID, never a reference DOI', () => {

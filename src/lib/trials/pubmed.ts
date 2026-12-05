@@ -19,6 +19,8 @@ export interface PubmedArticle {
   /** PubMed publication types, e.g. ["Randomized Controlled Trial", "Journal Article"]. */
   publicationTypes: string[];
   abstract: string;
+  /** ClinicalTrials.gov numbers linked to the article (registry data bank or abstract). */
+  nctIds: string[];
 }
 
 /** Search PubMed for a single PMID matching a field-tagged term. */
@@ -111,6 +113,7 @@ export function parsePubmedXml(xml: string): PubmedArticle | null {
     pmcid: pmcidXml ? text(pmcidXml) : null,
     publicationTypes: publicationTypes.filter(Boolean),
     abstract: sections.join('\n\n'),
+    nctIds: [...new Set([...article.matchAll(/\bNCT\d{8}\b/g)].map((m) => m[0]))],
   };
 }
 
