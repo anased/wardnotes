@@ -15,23 +15,6 @@ import {
   type PubmedArticle,
 } from '@/lib/trials/pubmed';
 import { extractTrialFromAbstract } from '@/lib/trials/extractTrial';
-import { getRegistryStudy, registryFullName, type RegistryStudy } from '@/lib/trials/clinicaltrials';
-
-/** Registry records looked up for a paper's full trial name. */
-const MAX_REGISTRY_LOOKUPS = 3;
-
-/**
- * Abstracts rarely spell out the acronym, so the model often can't give a full name.
- * The trial's ClinicalTrials.gov record usually does. Best-effort: null on any failure.
- */
-async function fullNameFromRegistry(nctIds: string[], acronym: string | null): Promise<string | null> {
-  if (nctIds.length === 0) return null;
-  const results = await Promise.allSettled(nctIds.slice(0, MAX_REGISTRY_LOOKUPS).map(getRegistryStudy));
-  const studies = results
-    .map((r) => (r.status === 'fulfilled' ? r.value : null))
-    .filter((s): s is RegistryStudy => s !== null);
-  return registryFullName(studies, acronym);
-}
 
 export const maxDuration = 60;
 
@@ -116,12 +99,9 @@ export async function POST(request: NextRequest) {
     );
     await logAiCalls(user.id, 'trial_extraction', aiCalls);
 
-    const fullName = trial.full_name?.trim() || (article ? await fullNameFromRegistry(article.nctIds, trial.acronym) : null);
-
     return NextResponse.json({
       trial: {
         ...trial,
-        full_name: fullName || null,
         // Prefer PubMed's publication year over the model's reading of the text
         year: article?.year ?? trial.year,
       },

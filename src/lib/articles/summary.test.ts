@@ -15,7 +15,6 @@ const RECORD: PubmedArticle = {
   pmcid: null,
   publicationTypes: ['Randomized Controlled Trial'],
   abstract: 'Events 5% vs 6%.',
-  nctIds: [],
 };
 
 const PRIMER: Primer = {
