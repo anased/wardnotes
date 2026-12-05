@@ -59,6 +59,9 @@ interface SearchResponse {
   notice: string | null;
 }
 
+/** A paper title as a trial full name: without the closing full stop PubMed adds. */
+const paperTitleAsName = (title: string) => title.trim().replace(/\.$/, '').trim();
+
 /** Candidates shown to the user. */
 const SHOWN_CANDIDATES = 3;
 
@@ -194,7 +197,10 @@ export default function TrialFormModal({
   const pickCandidate = (c: TrialCandidate) => {
     setSearchResult(null);
     setSourceInput(c.pmid);
-    handleExtract(c.pmid);
+    // The picked paper's title is the trial's full name: show it straight away
+    const name = fullName.trim() ? null : paperTitleAsName(c.title);
+    if (name) setFullName(name);
+    handleExtract(c.pmid, name);
   };
 
   const enterManually = () => {
@@ -207,7 +213,7 @@ export default function TrialFormModal({
   const handleSourceSubmit = () => (isSearch ? handleSearch() : handleExtract());
 
   /** Fill empty fields from an abstract (PMID / DOI / link / pasted text). Never overwrites user input. */
-  const handleExtract = async (sourceText: string = sourceInput) => {
+  const handleExtract = async (sourceText: string = sourceInput, pickedFullName: string | null = null) => {
     if (!sourceText.trim() || busy) return;
     setExtracting(true);
     setExtractError('');
@@ -242,7 +248,10 @@ export default function TrialFormModal({
       };
 
       fill('Acronym', acronym, extracted.acronym, setAcronym);
-      fill('Full name', fullName, extracted.full_name, setFullName);
+      // Full name is the paper's title (already set when the paper was picked from search
+      // results); only a pasted abstract, with no paper behind it, uses the model's reading.
+      if (pickedFullName) filled.push('Full name');
+      else fill('Full name', fullName, source ? paperTitleAsName(source.title) : extracted.full_name, setFullName);
       fill('Year', year, extracted.year ? String(extracted.year) : null, setYear);
       const sourceLine = source ? `Source: PubMed ${source.pmid}` : null;
       const notes = [extracted.notes?.trim(), sourceLine].filter(Boolean).join('\n\n') || null;

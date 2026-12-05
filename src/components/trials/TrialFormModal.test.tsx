@@ -99,6 +99,8 @@ describe('TrialFormModal trial search', () => {
     expect(screen.queryByText('Fourth paper (not shown)')).not.toBeInTheDocument();
 
     await user.click(within(options[0]).getByRole('button'));
+    // The picked paper's title fills Full name immediately
+    expect(screen.getByLabelText('Full name')).toHaveValue('Clopidogrel and Aspirin in Acute Ischemic Stroke and High-Risk TIA');
 
     await waitFor(() => expect(screen.getByLabelText('Population')).toHaveValue('Minor stroke or high-risk TIA'));
     expect(requests()).toEqual([
@@ -117,6 +119,7 @@ describe('TrialFormModal trial search', () => {
     await user.click(screen.getByRole('button', { name: 'Extract' }));
 
     await waitFor(() => expect(screen.getByLabelText('Intervention')).toHaveValue('Clopidogrel + aspirin'));
+    expect(screen.getByLabelText('Full name')).toHaveValue('Clopidogrel and Aspirin…');
     expect(requests()).toEqual([['/api/trials/extract', { source: '29766750' }]]);
   });
 
