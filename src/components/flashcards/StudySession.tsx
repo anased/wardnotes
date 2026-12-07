@@ -171,7 +171,7 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
     onSessionPause();
   }, [sessionId, reviewStats, startTime, onSessionPause]);
 
-  // While a session is open, phones hide the bottom tab bar (see globals.css)
+  // While a session is open, screens below lg hide the bottom tab bar (see globals.css)
   // so the fixed Show Answer / rating bar can take its place.
   useEffect(() => {
     document.body.classList.add('study-session-active');
@@ -234,8 +234,8 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
   const progress = Math.round((reviewStats.total / studyCards.length) * 100);
 
   return (
-    // Phones: extra bottom padding so the card can scroll clear of the fixed action bar.
-    <div className="max-w-4xl mx-auto p-4 pb-40 md:pb-4">
+    // Below lg: extra bottom padding so the card can scroll clear of the fixed action bar.
+    <div className="max-w-4xl mx-auto p-4 pb-40 lg:pb-4">
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center justify-between gap-3 mb-4">
@@ -256,11 +256,11 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
             onClick={handlePauseSession}
             variant="outline"
             aria-label="Pause Session"
-            className="shrink-0 whitespace-nowrap max-md:inline-flex max-md:items-center max-md:gap-1.5 max-md:px-3 max-md:py-1.5 max-md:text-sm"
+            className="shrink-0 whitespace-nowrap max-lg:inline-flex max-lg:items-center max-lg:gap-1.5 max-lg:px-3 max-lg:py-1.5 max-lg:text-sm"
           >
-            <PauseIcon className="w-4 h-4 md:hidden" aria-hidden="true" />
-            <span className="md:hidden">Pause</span>
-            <span className="hidden md:inline">Pause Session</span>
+            <PauseIcon className="w-4 h-4 lg:hidden" aria-hidden="true" />
+            <span className="lg:hidden">Pause</span>
+            <span className="hidden lg:inline">Pause Session</span>
           </Button>
         </div>
 

@@ -171,9 +171,9 @@
   z-index: 2;
 }
 
-/* Flashcard study session: on phones the bottom tab bar gives way to the
+/* Flashcard study session: below lg the bottom tab bar gives way to the
    session's own fixed Show Answer / rating bar (added by StudySession). */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   body.study-session-active .mobile-nav {
     display: none;
   }
