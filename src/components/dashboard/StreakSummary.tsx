@@ -8,7 +8,7 @@ import { useDailyActivity } from '@/lib/hooks/useDailyActivity';
 export default function StreakSummary() {
   const { currentStreak, weeklyActivity, loading } = useDailyActivity();
   
-  // Calculate today's note count from weekly activity
+  // Calculate today's count of items added (notes, articles, trials, flashcards) from weekly activity
   const todayCount = useMemo(() => {
     const today = new Date().toISOString().split('T')[0];
     const todayActivity = weeklyActivity.find(day => day.date.split('T')[0] === today);
@@ -19,17 +19,17 @@ export default function StreakSummary() {
   const { message, status } = useMemo(() => {
     if (todayCount > 0) {
       return {
-        message: `You've created ${todayCount} note${todayCount !== 1 ? 's' : ''} today. Current streak: ${currentStreak} day${currentStreak !== 1 ? 's' : ''}!`,
+        message: `You've added ${todayCount} item${todayCount !== 1 ? 's' : ''} today. Current streak: ${currentStreak} day${currentStreak !== 1 ? 's' : ''}!`,
         status: 'success'
       };
     } else if (currentStreak > 0) {
       return {
-        message: `Keep your ${currentStreak}-day streak going! Create a note today.`,
+        message: `Keep your ${currentStreak}-day streak going! Add a note, article, trial or flashcard today.`,
         status: 'warning'
       };
     } else {
       return {
-        message: 'Start your learning streak by creating a note today!',
+        message: 'Start your learning streak by adding a note, article, trial or flashcard today!',
         status: 'info'
       };
     }

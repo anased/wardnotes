@@ -395,6 +395,9 @@ ALTER TABLE ONLY public.flashcards
 --
 
 CREATE TRIGGER on_note_created AFTER INSERT ON public.notes FOR EACH ROW EXECUTE FUNCTION public.update_daily_activity();
+CREATE TRIGGER on_article_created AFTER INSERT ON public.article_reads FOR EACH ROW EXECUTE FUNCTION public.update_daily_activity();
+CREATE TRIGGER on_trial_created AFTER INSERT ON public.trials FOR EACH ROW EXECUTE FUNCTION public.update_daily_activity();
+CREATE TRIGGER on_flashcard_created AFTER INSERT ON public.flashcards FOR EACH ROW EXECUTE FUNCTION public.update_daily_activity();
 
 --
 -- Row Level Security

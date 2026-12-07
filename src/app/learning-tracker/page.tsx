@@ -44,9 +44,9 @@ export default function LearningTrackerPage() {
   // Determine streak message
   const getStreakMessage = () => {
     if (currentStreak === 0) {
-      return "You haven't created any notes recently. Start your streak today!";
+      return "You haven't added anything recently. Start your streak today!";
     } else if (todayCount === 0) {
-      return `You have a ${currentStreak}-day streak going. Don't break the chain - create a note today!`;
+      return `You have a ${currentStreak}-day streak going. Don't break the chain - add something today!`;
     } else {
       return `Great job! You've maintained your learning streak for ${currentStreak} day${currentStreak !== 1 ? 's' : ''}.`;
     }
@@ -69,7 +69,7 @@ export default function LearningTrackerPage() {
         <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
           <h2 className="text-xl font-medium mb-2">Daily Learning Habit</h2>
           <p className="text-gray-600 dark:text-gray-400 mb-4">
-            Track your consistency and build a daily learning habit. Each day you create a note adds to your streak.
+            Track your consistency and build a daily learning habit. Each day you add a note, article, trial or flashcard adds to your streak.
           </p>
         </div>
         
@@ -115,9 +115,9 @@ export default function LearningTrackerPage() {
           </div>
           
           <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-            <h3 className="text-lg font-medium mb-1">Notes Today</h3>
+            <h3 className="text-lg font-medium mb-1">Added Today</h3>
             <p className="text-3xl font-bold text-primary-600 dark:text-primary-400">
-              {todayCount} <span className="text-base font-normal text-gray-500 dark:text-gray-400">notes</span>
+              {todayCount} <span className="text-base font-normal text-gray-500 dark:text-gray-400">{todayCount === 1 ? 'item' : 'items'}</span>
             </p>
           </div>
           
@@ -125,7 +125,7 @@ export default function LearningTrackerPage() {
             <h3 className="text-lg font-medium mb-1">This Week</h3>
             <p className="text-3xl font-bold text-primary-600 dark:text-primary-400">
               {weeklyActivity.reduce((total, day) => total + day.notes_count, 0)}
-              <span className="text-base font-normal text-gray-500 dark:text-gray-400"> notes</span>
+              <span className="text-base font-normal text-gray-500 dark:text-gray-400"> items</span>
             </p>
           </div>
         </div>
@@ -138,7 +138,7 @@ export default function LearningTrackerPage() {
               <svg className="w-5 h-5 mr-2 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              <span>Create at least one note per day to build your streak</span>
+              <span>Add at least one note, article, trial or flashcard per day to build your streak</span>
             </li>
             <li className="flex items-start">
               <svg className="w-5 h-5 mr-2 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

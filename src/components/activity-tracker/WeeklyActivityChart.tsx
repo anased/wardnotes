@@ -86,12 +86,12 @@ export default function WeeklyActivityChart({ activity }: WeeklyActivityChartPro
                 borderRadius: '8px',
                 boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
               }}
-              formatter={(value: number, name: string) => [`${value} note${value !== 1 ? 's' : ''}`, 'Count']}
+              formatter={(value: number, name: string) => [`${value} item${value !== 1 ? 's' : ''}`, 'Count']}
               labelFormatter={(label: string) => `${label}`}
             />
             <Bar
               dataKey="count"
-              name="Notes"
+              name="Items"
               fill="#0ea5e9" // primary-500
               radius={[4, 4, 0, 0]}
             />

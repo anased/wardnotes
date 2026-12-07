@@ -119,7 +119,7 @@ export default function ActivityCalendar({ activity }: ActivityCalendarProps) {
   );
 }
 
-// Helper function to get the activity color based on note count
+// Helper function to get the activity color based on items added
 function getActivityColorClass(count: number): string {
   if (count === 0) return 'bg-gray-100 dark:bg-gray-800';
   if (count === 1) return 'bg-primary-100 dark:bg-primary-900';
