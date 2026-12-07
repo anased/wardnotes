@@ -9,6 +9,7 @@ import useNotes from '@/lib/hooks/useNotes';
 import { useSubscription } from '@/lib/hooks/useSubscription'; // Add this import
 import PageContainer from '@/components/layout/PageContainer';
 import Button from '@/components/ui/Button';
+import { formatDisplayDate, isPast } from '@/lib/utils/formatDate';
 import Image from 'next/image';
 
 export default function ProfilePage() {
@@ -159,9 +160,9 @@ export default function ProfilePage() {
                   ? 'You have access to all premium features' 
                   : 'Upgrade to access premium features'}
               </p>
-              {subscription?.valid_until && isPremium && (
+              {subscription?.valid_until && isPremium && !isPast(subscription.valid_until) && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-500">
-                  Renews on {new Date(subscription.valid_until).toLocaleDateString()}
+                  Renews on {formatDisplayDate(subscription.valid_until)}
                 </p>
               )}
             </div>

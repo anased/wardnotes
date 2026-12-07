@@ -2,37 +2,34 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { DailyActivity } from '@/lib/supabase/types';
+import { ActivityRow, activityByDate } from '@/lib/utils/activity';
 
 interface ActivityCalendarProps {
-  activity: DailyActivity[];
+  /** daily_activity rows; their dates are UTC days (see lib/utils/activity). */
+  activity: ActivityRow[];
+  /** "Now" for picking the month; pass the time the rows were fetched. */
+  now?: Date;
 }
 
-export default function ActivityCalendar({ activity }: ActivityCalendarProps) {
-  // Generate calendar data
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export default function ActivityCalendar({ activity, now }: ActivityCalendarProps) {
+  const today = now ?? new Date();
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+
+  // Generate calendar data. Everything is in UTC to match daily_activity.date:
+  // parsing '2026-12-01' with new Date() and reading local getDate() used to
+  // shift highlighted days by one west of UTC.
   const calendarData = useMemo(() => {
-    // Get current month
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth();
-    
-    // Get first day of the month and determine the starting day of week
-    const firstDay = new Date(year, month, 1);
-    const startingDayOfWeek = firstDay.getDay(); // 0 = Sunday, 1 = Monday, etc.
-    
-    // Get number of days in the month
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    
-    // Create activity map for quick lookup
-    const activityMap = new Map<string, DailyActivity>();
-    activity.forEach(day => {
-      const date = new Date(day.date);
-      // Only include dates from current month
-      if (date.getMonth() === month && date.getFullYear() === year) {
-        const dateKey = date.getDate().toString();
-        activityMap.set(dateKey, day);
-      }
-    });
+    const startingDayOfWeek = new Date(Date.UTC(year, month, 1)).getUTCDay(); // 0 = Sunday
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const byDate = activityByDate(activity);
+    const activityMap = new Map<string, ActivityRow>();
+    for (let i = 1; i <= daysInMonth; i++) {
+      const row = byDate.get(`${year}-${pad(month + 1)}-${pad(i)}`);
+      if (row) activityMap.set(i.toString(), row);
+    }
     
     // Generate weeks array with days
     const weeks = [];
@@ -70,10 +67,9 @@ export default function ActivityCalendar({ activity }: ActivityCalendarProps) {
     }
     
     return weeks;
-  }, [activity]);
+  }, [activity, year, month]);
   
-  // Get month name
-  const monthName = new Date().toLocaleString('default', { month: 'long' });
+  const monthName = new Date(Date.UTC(year, month, 1)).toLocaleString('default', { month: 'long', timeZone: 'UTC' });
 
   return (
     <div className="activity-calendar">

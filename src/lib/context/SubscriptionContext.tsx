@@ -6,6 +6,7 @@ import { useNotification } from './NotificationContext';
 import { Subscription } from '../supabase/types';
 import { analytics } from '../analytics/useAnalytics';
 import { useAuth } from './AuthContext';
+import { isPast } from '../utils/formatDate';
 
 interface SubscriptionContextType {
   subscription: Subscription | null;
@@ -29,6 +30,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const isRefreshing = useRef(false);
   const previousSubscriptionStatus = useRef<string | null>(null);
   const lastUserIdRef = useRef<string | null>(null);
+  const staleSyncAttemptedFor = useRef<string | null>(null);
 
   // Computed property to check if the user has premium access
   const isPremium = subscription?.subscription_status === 'active' &&
@@ -379,6 +381,24 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       setLoading(false);
     }
   };
+
+  // Self-heal stale renewal dates. Records written before the period-end fix
+  // can hold a valid_until in the past while Stripe still says "active"; ask
+  // Stripe once per subscription so we never show a renewal date that's gone.
+  useEffect(() => {
+    if (
+      !subscription?.stripe_subscription_id ||
+      !isPremium ||
+      !isPast(subscription.valid_until) ||
+      staleSyncAttemptedFor.current === subscription.stripe_subscription_id
+    ) {
+      return;
+    }
+    staleSyncAttemptedFor.current = subscription.stripe_subscription_id;
+    syncWithStripe().catch((err) => {
+      console.error('Could not refresh stale subscription period end:', err);
+    });
+  }, [subscription?.stripe_subscription_id, subscription?.valid_until, isPremium]);
 
   const value = {
     subscription,

@@ -1,16 +1,16 @@
 // src/lib/hooks/useDailyActivity.ts
-import { useState, useEffect, useCallback } from 'react';
-import { 
-  getCurrentStreak, 
-  getWeeklyActivity, 
-  getMonthlyActivity,
-  DailyActivity
-} from '../supabase/client';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { getRecentActivity, DailyActivity } from '../supabase/client';
+import { summarizeActivity } from '../utils/activity';
 
+/**
+ * Streak-page data from a single daily_activity query. The streak, today's
+ * count, the 7-day chart and the month calendar are all derived from the same
+ * rows so they can't contradict each other.
+ */
 export function useDailyActivity() {
-  const [currentStreak, setCurrentStreak] = useState(0);
-  const [weeklyActivity, setWeeklyActivity] = useState<DailyActivity[]>([]);
-  const [monthlyActivity, setMonthlyActivity] = useState<DailyActivity[]>([]);
+  const [activity, setActivity] = useState<DailyActivity[]>([]);
+  const [fetchedAt, setFetchedAt] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -18,19 +18,9 @@ export function useDailyActivity() {
     try {
       setLoading(true);
       setError(null);
-      
-      // Fetch streak
-      const streak = await getCurrentStreak();
-      setCurrentStreak(streak);
-      
-      // Fetch weekly activity
-      const weekData = await getWeeklyActivity();
-      setWeeklyActivity(weekData);
-      
-      // Fetch monthly activity
-      const monthData = await getMonthlyActivity();
-      setMonthlyActivity(monthData);
-      
+      const now = new Date();
+      setActivity(await getRecentActivity(now));
+      setFetchedAt(now);
     } catch (err) {
       setError(err as Error);
       console.error('Error fetching activity data:', err);
@@ -43,12 +33,16 @@ export function useDailyActivity() {
     fetchActivity();
   }, [fetchActivity]);
 
+  const summary = useMemo(() => summarizeActivity(activity, fetchedAt), [activity, fetchedAt]);
+
   return {
-    currentStreak,
-    weeklyActivity,
-    monthlyActivity,
+    ...summary,
+    /** Raw rows (month so far + last 7 days), for the calendar. */
+    activity,
+    /** The moment `activity` was fetched; use it as "now" when rendering it. */
+    now: fetchedAt,
     loading,
     error,
-    refreshActivity: fetchActivity
+    refreshActivity: fetchActivity,
   };
 }

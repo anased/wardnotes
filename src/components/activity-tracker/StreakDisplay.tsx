@@ -1,11 +1,14 @@
 'use client';
 
 import React from 'react';
-import { useDailyActivity } from '@/lib/hooks/useDailyActivity';
 
-export default function StreakDisplay() {
-  const { currentStreak, loading } = useDailyActivity();
-  
+interface StreakDisplayProps {
+  /** Pass the streak from the page's useDailyActivity() so it matches the rest of the page. */
+  currentStreak: number;
+  loading?: boolean;
+}
+
+export default function StreakDisplay({ currentStreak, loading = false }: StreakDisplayProps) {
   if (loading) {
     return (
       <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">

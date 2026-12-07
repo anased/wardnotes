@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/client';
 import { getStripeClient } from '@/lib/stripe/stripe';
+import { getSubscriptionPeriodEnd } from '@/lib/stripe/periodEnd';
 
 export async function POST(request: NextRequest) {
   try {
@@ -75,14 +76,14 @@ export async function POST(request: NextRequest) {
     try {
       const stripeSubscription = await stripe.subscriptions.retrieve(subscription.stripe_subscription_id);
       
-      const currentPeriodEndTimestamp = (stripeSubscription as any).current_period_end;
+      // basil API: current_period_end lives on the subscription items, not the subscription
+      const currentPeriodEnd = getSubscriptionPeriodEnd(stripeSubscription);
       
       console.log('📊 Stripe subscription status:', {
         id: stripeSubscription.id,
         status: stripeSubscription.status,
         cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
-        currentPeriodEndRaw: currentPeriodEndTimestamp,
-        currentPeriodEnd: currentPeriodEndTimestamp ? new Date(currentPeriodEndTimestamp * 1000).toISOString() : null
+        currentPeriodEnd: currentPeriodEnd?.toISOString() ?? null
       });
       
       // Determine the correct status and plan
@@ -93,9 +94,7 @@ export async function POST(request: NextRequest) {
       
       const newStatus = isCanceled ? 'canceled' : (isActive ? 'active' : stripeSubscription.status);
       const newPlan = (isActive && !isCanceled) ? 'premium' : 'free';
-      const validUntil = currentPeriodEndTimestamp ? 
-        new Date(currentPeriodEndTimestamp * 1000).toISOString() : 
-        null;
+      const validUntil = currentPeriodEnd?.toISOString() ?? null;
       
       console.log('🔄 Computed new status:', {
         newStatus,
@@ -108,7 +107,9 @@ export async function POST(request: NextRequest) {
       // Update the database if there's a difference
       const needsUpdate = subscription.subscription_status !== newStatus || 
                           subscription.subscription_plan !== newPlan ||
-                          (validUntil && subscription.valid_until !== validUntil);
+                          (validUntil !== null &&
+                            (!subscription.valid_until ||
+                              new Date(subscription.valid_until).getTime() !== new Date(validUntil).getTime()));
       
       if (needsUpdate) {
         console.log('📝 Updating subscription record with new status');

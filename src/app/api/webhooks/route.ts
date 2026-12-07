@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/client';
 import { getStripeClient } from '@/lib/stripe/stripe';
 import Stripe from 'stripe';
+import { getSubscriptionPeriodEnd, SubscriptionPeriodSource } from '@/lib/stripe/periodEnd';
 
 // Disable body parsing as Stripe needs the raw body
 export const config = {
@@ -12,7 +13,7 @@ export const config = {
 };
 
 // Define a more comprehensive type for Stripe subscription events
-interface StripeSubscriptionObject {
+interface StripeSubscriptionObject extends SubscriptionPeriodSource {
   id: string;
   customer: string;
   status: string;
@@ -21,12 +22,8 @@ interface StripeSubscriptionObject {
       price: {
         id: string;
       };
+      current_period_end?: number;
     }>;
-  };
-  // Define both possible structures for the period end
-  current_period_end?: number;
-  current_period?: {
-    end: number;
   };
 }
 
@@ -130,10 +127,10 @@ export async function POST(request: NextRequest) {
             isActive: isActive
           });
           
-          // Calculate the current period end date
-          const currentPeriodEnd = new Date((subscription as any).current_period_end * 1000);
+          // Current period end (lives on the subscription items in the basil API)
+          const currentPeriodEnd = getSubscriptionPeriodEnd(subscription as SubscriptionPeriodSource);
           
-          console.log('📅 Subscription valid until:', currentPeriodEnd.toISOString());
+          console.log('📅 Subscription valid until:', currentPeriodEnd?.toISOString() ?? 'unknown');
           
           // Find and update the subscription record
           const { data: subscriptionRecord, error: findError } = await supabase
@@ -156,7 +153,7 @@ export async function POST(request: NextRequest) {
                   stripe_subscription_id: subscriptionId,
                   subscription_status: 'active',
                   subscription_plan: 'premium',
-                  valid_until: currentPeriodEnd.toISOString(),
+                  ...(currentPeriodEnd ? { valid_until: currentPeriodEnd.toISOString() } : {}),
                   updated_at: new Date().toISOString(),
                 })
                 .eq('id', record.id)
@@ -197,20 +194,14 @@ export async function POST(request: NextRequest) {
           cancelAtPeriodEnd: (subscriptionObject as any).cancel_at_period_end
         });
         
-        // Calculate the current period end date
-        let currentPeriodEnd: Date;
-        if (typeof subscriptionObject.current_period_end === 'number') {
-          currentPeriodEnd = new Date(subscriptionObject.current_period_end * 1000);
-        } else if (subscriptionObject.current_period && typeof subscriptionObject.current_period.end === 'number') {
-          currentPeriodEnd = new Date(subscriptionObject.current_period.end * 1000);
-        } else {
-          // Fallback to 30 days from now
-          currentPeriodEnd = new Date();
-          currentPeriodEnd.setDate(currentPeriodEnd.getDate() + 30);
-          console.warn('⚠️ Could not determine subscription period end date, using fallback');
+        // Current period end. Never guess: a made-up date (we used to fall back to
+        // "30 days from now") gets stored and later shown as a past renewal date.
+        const currentPeriodEnd = getSubscriptionPeriodEnd(subscriptionObject);
+        if (!currentPeriodEnd) {
+          console.warn('⚠️ Subscription event has no current period end; leaving valid_until unchanged');
         }
         
-        console.log('📅 Subscription valid until:', currentPeriodEnd.toISOString());
+        console.log('📅 Subscription valid until:', currentPeriodEnd?.toISOString() ?? 'unknown');
         
         // Get the price ID from the subscription
         let planName = 'premium'; // Default plan name
@@ -274,7 +265,7 @@ export async function POST(request: NextRequest) {
                     stripe_subscription_id: subscriptionId,
                     subscription_status: isCanceled ? 'canceled' : (isActive ? 'active' : subscriptionStatus),
                     subscription_plan: (isActive && !isCanceled) ? planName : 'free',
-                    valid_until: currentPeriodEnd.toISOString(),
+                    ...(currentPeriodEnd ? { valid_until: currentPeriodEnd.toISOString() } : {}),
                     updated_at: new Date().toISOString(),
                   }, { 
                     onConflict: 'user_id',
@@ -304,7 +295,7 @@ export async function POST(request: NextRequest) {
                 stripe_subscription_id: subscriptionId,
                 subscription_status: isCanceled ? 'canceled' : (isActive ? 'active' : subscriptionStatus),
                 subscription_plan: (isActive && !isCanceled) ? planName : 'free',
-                valid_until: currentPeriodEnd.toISOString(),
+                ...(currentPeriodEnd ? { valid_until: currentPeriodEnd.toISOString() } : {}),
                 updated_at: new Date().toISOString(),
               })
               .eq('id', record.id)

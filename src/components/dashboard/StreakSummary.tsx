@@ -6,14 +6,7 @@ import Link from 'next/link';
 import { useDailyActivity } from '@/lib/hooks/useDailyActivity';
 
 export default function StreakSummary() {
-  const { currentStreak, weeklyActivity, loading } = useDailyActivity();
-  
-  // Calculate today's note count from weekly activity
-  const todayCount = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const todayActivity = weeklyActivity.find(day => day.date.split('T')[0] === today);
-    return todayActivity?.notes_count || 0;
-  }, [weeklyActivity]);
+  const { currentStreak, todayCount, loading } = useDailyActivity();
   
   // Determine message and status based on activity
   const { message, status } = useMemo(() => {

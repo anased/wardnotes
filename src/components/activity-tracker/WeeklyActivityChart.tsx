@@ -2,80 +2,35 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { DailyActivity } from '@/lib/supabase/types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { ActivityDay, formatDayKey } from '@/lib/utils/activity';
 
 interface WeeklyActivityChartProps {
-  activity: DailyActivity[];
+  /** The 7 days ending today, oldest first (from useDailyActivity().last7Days). */
+  days: ActivityDay[];
 }
 
-export default function WeeklyActivityChart({ activity }: WeeklyActivityChartProps) {
-  // Process data for the chart
-  const chartData = useMemo(() => {
-    // Get dates for the current week
-    const today = new Date();
-    const dayOfWeek = today.getDay();
-    
-    // Create an array of dates for the week starting from Sunday
-    const weekDates = Array.from({ length: 7 }, (_, i) => {
-      const date = new Date(today);
-      date.setDate(today.getDate() - dayOfWeek + i);
-      return date;
-    });
-    
-    // Initialize data with all days of the week
-    const weekData = weekDates.map(date => {
-      const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
-      return {
-        day: dayName,
-        date: date.toISOString().split('T')[0], // Format as YYYY-MM-DD
-        count: 0,
-      };
-    });
-    
-    // Create activity map for quick lookup
-    const activityMap = new Map<string, DailyActivity>();
-    activity.forEach(day => {
-      const dateKey = day.date.split('T')[0]; // Format as YYYY-MM-DD
-      activityMap.set(dateKey, day);
-    });
-    
-    // Update counts for each day
-    weekData.forEach((day, index) => {
-      const dayActivity = activityMap.get(day.date);
-      if (dayActivity) {
-        day.count = dayActivity.notes_count;
-      }
-    });
-    
-    return weekData;
-  }, [activity]);
-
-  if (activity.length === 0) {
-    return (
-      <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-        <h3 className="text-lg font-medium mb-4">Weekly Activity</h3>
-        <div className="p-4 text-center text-gray-500 dark:text-gray-400">
-          No activity data available.
-        </div>
-      </div>
-    );
-  }
+export default function WeeklyActivityChart({ days }: WeeklyActivityChartProps) {
+  const chartData = useMemo(
+    () =>
+      days.map((d) => ({
+        day: formatDayKey(d.date, 'en-US', { weekday: 'short', month: undefined, day: undefined }),
+        label: formatDayKey(d.date, undefined, { weekday: 'short' }),
+        count: d.count,
+      })),
+    [days]
+  );
+  const total = days.reduce((sum, d) => sum + d.count, 0);
 
   return (
     <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-      <h3 className="text-lg font-medium mb-4">Weekly Activity</h3>
+      <h3 className="text-lg font-medium mb-1">Weekly Activity</h3>
+      <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
+        {total === 0 ? 'No notes in the last 7 days.' : `${total} note${total === 1 ? '' : 's'} in the last 7 days`}
+      </p>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={chartData}
-            margin={{
-              top: 5,
-              right: 30,
-              left: 20,
-              bottom: 5,
-            }}
-          >
+          <BarChart data={chartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="day" />
             <YAxis allowDecimals={false} />
@@ -86,15 +41,10 @@ export default function WeeklyActivityChart({ activity }: WeeklyActivityChartPro
                 borderRadius: '8px',
                 boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
               }}
-              formatter={(value: number, name: string) => [`${value} note${value !== 1 ? 's' : ''}`, 'Count']}
-              labelFormatter={(label: string) => `${label}`}
+              formatter={(value: number) => [`${value} note${value !== 1 ? 's' : ''}`, 'Count']}
+              labelFormatter={(_: string, payload) => payload?.[0]?.payload?.label ?? ''}
             />
-            <Bar
-              dataKey="count"
-              name="Notes"
-              fill="#0ea5e9" // primary-500
-              radius={[4, 4, 0, 0]}
-            />
+            <Bar dataKey="count" name="Notes" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

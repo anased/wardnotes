@@ -12,16 +12,12 @@ import StreakDisplay from '@/components/activity-tracker/StreakDisplay';
 import ActivityCalendar from '@/components/activity-tracker/ActivityCalendar';
 import WeeklyActivityChart from '@/components/activity-tracker/WeeklyActivityChart';
 import Spinner from '@/components/ui/Spinner';
+import { streakMessage } from '@/lib/utils/activity';
 
 export default function LearningTrackerPage() {
   const { user, loading: authLoading } = useAuth();
-  const { 
-    currentStreak, 
-    weeklyActivity, 
-    monthlyActivity, 
-    loading: activityLoading,
-    refreshActivity 
-  } = useDailyActivity();
+  const activity = useDailyActivity();
+  const { currentStreak, todayCount, last7Days, last7DaysTotal, loading: activityLoading } = activity;
   
   const router = useRouter();
 
@@ -33,24 +29,6 @@ export default function LearningTrackerPage() {
   }, [user, authLoading, router]);
 
   const loading = authLoading || activityLoading;
-
-  // Get today's note count from weekly activity
-  const todayCount = (() => {
-    const today = new Date().toISOString().split('T')[0];
-    const todayActivity = weeklyActivity.find(day => day.date.split('T')[0] === today);
-    return todayActivity?.notes_count || 0;
-  })();
-
-  // Determine streak message
-  const getStreakMessage = () => {
-    if (currentStreak === 0) {
-      return "You haven't created any notes recently. Start your streak today!";
-    } else if (todayCount === 0) {
-      return `You have a ${currentStreak}-day streak going. Don't break the chain - create a note today!`;
-    } else {
-      return `Great job! You've maintained your learning streak for ${currentStreak} day${currentStreak !== 1 ? 's' : ''}.`;
-    }
-  };
 
   if (loading) {
     return (
@@ -77,14 +55,14 @@ export default function LearningTrackerPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Streak Display */}
           <div className="md:col-span-1">
-            <StreakDisplay />
+            <StreakDisplay currentStreak={currentStreak} />
           </div>
           
           {/* Message and Action */}
           <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800 md:col-span-2">
             <h3 className="text-lg font-medium mb-2">Your Progress</h3>
             <p className="text-gray-600 dark:text-gray-400 mb-4">
-              {getStreakMessage()}
+              {streakMessage(activity, activity.now)}
             </p>
             
             {todayCount === 0 && (
@@ -98,11 +76,11 @@ export default function LearningTrackerPage() {
         </div>
         
         {/* Weekly Activity Chart */}
-        <WeeklyActivityChart activity={weeklyActivity} />
+        <WeeklyActivityChart days={last7Days} />
         
         {/* Monthly Calendar */}
         <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-          <ActivityCalendar activity={monthlyActivity} />
+          <ActivityCalendar activity={activity.activity} now={activity.now} />
         </div>
         
         {/* Stats Summary */}
@@ -122,9 +100,9 @@ export default function LearningTrackerPage() {
           </div>
           
           <div className="p-4 bg-white rounded-lg shadow dark:bg-gray-800">
-            <h3 className="text-lg font-medium mb-1">This Week</h3>
+            <h3 className="text-lg font-medium mb-1">Last 7 Days</h3>
             <p className="text-3xl font-bold text-primary-600 dark:text-primary-400">
-              {weeklyActivity.reduce((total, day) => total + day.notes_count, 0)}
+              {last7DaysTotal}
               <span className="text-base font-normal text-gray-500 dark:text-gray-400"> notes</span>
             </p>
           </div>

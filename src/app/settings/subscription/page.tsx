@@ -8,6 +8,7 @@ import useAuth from '@/lib/hooks/useAuth';
 import { useSubscription } from '@/lib/hooks/useSubscription';
 import PageContainer from '@/components/layout/PageContainer';
 import Button from '@/components/ui/Button';
+import { formatDisplayDate, isPast } from '@/lib/utils/formatDate';
 import Spinner from '@/components/ui/Spinner';
 import QuotaDisplay from '@/components/premium/QuotaDisplay';
 import { useNotification } from '@/lib/context/NotificationContext';
@@ -188,9 +189,9 @@ export default function SubscriptionPage() {
                     ? 'You have access to all premium features' 
                     : 'Basic access with limited features'}
                 </p>
-                {subscription?.valid_until && isPremium && (
+                {subscription?.valid_until && isPremium && !isPast(subscription.valid_until) && (
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-500">
-                    Renews on {new Date(subscription.valid_until).toLocaleDateString()}
+                    Renews on {formatDisplayDate(subscription.valid_until)}
                   </p>
                 )}
               </div>
