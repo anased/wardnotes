@@ -22,6 +22,11 @@ export interface ArticleSummaryDeps {
   checkRateLimit: () => Promise<void>;
   makePrimer?: typeof generatePrimer;
   version?: string;
+  /**
+   * Builds the primer when PubMed has no abstract (e.g. from the user's uploaded PDF).
+   * Such a primer is never cached: it comes from the user's private copy.
+   */
+  primerWithoutAbstract?: (metadata: ArticleMetadata) => Promise<Primer>;
 }
 
 export interface ArticleSummary {
@@ -71,8 +76,12 @@ export async function getArticleSummary(
   }
 
   if (!metadata.abstract.trim()) {
+    if (deps.primerWithoutAbstract) {
+      await checkRateLimit();
+      return { metadata, primer: await deps.primerWithoutAbstract(metadata), primerCached: false };
+    }
     throw new TrialSourceError(
-      `PubMed has no abstract for "${metadata.title}", so there's nothing to build a primer from yet. PDF upload is coming soon.`,
+      `PubMed has no abstract for "${metadata.title}", so there's nothing to build a primer from. Upload the article's PDF instead (the Upload PDF button next to Add article) and the primer will be built from the full text.`,
       422
     );
   }

@@ -186,6 +186,36 @@ export async function uploadArticlePdf(articleId: string, file: File): Promise<A
   return article;
 }
 
+/**
+ * Adds an article from its PDF, for when the user won't look it up or PubMed has no
+ * abstract: uploads the file under a new article id, then the server reads it, works
+ * out which article it is, writes the primer and saves the user's copy with the PDF.
+ */
+export async function addArticleFromPdf(file: File): Promise<AddArticleResult> {
+  const looksLikePdf = file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name));
+  if (!looksLikePdf) throw new Error('Choose a PDF file.');
+  if (file.size > MAX_PDF_BYTES) throw new Error('That PDF is larger than 25 MB.');
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('You must be logged in to upload a PDF');
+  const id = crypto.randomUUID();
+  const { error } = await supabase.storage
+    .from(PDF_BUCKET)
+    .upload(`${user.id}/${id}.pdf`, file, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error(`Couldn't upload the PDF: ${error.message}`);
+  const response = await fetch('/api/articles/from-pdf', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: await authHeader() },
+    body: JSON.stringify({ id, fileName: file.name }),
+  });
+  const body = (await response.json().catch(() => ({}))) as Partial<AddArticleResult> & { error?: string };
+  if (!response.ok || !body.article) {
+    throw new Error(body.error || `Couldn't add the article (error ${response.status}).`);
+  }
+  return { article: body.article, existing: !!body.existing };
+}
+
 /** A short-lived link to the article's PDF, for the reader. */
 export async function getPdfUrl(article: Pick<ArticleRead, 'pdf_path'>): Promise<string> {
   const prefix = `storage://${PDF_BUCKET}/`;

@@ -87,7 +87,7 @@ export function primerUngroundedNumbers(output: PrimerOutput, allowed: Set<strin
 
 const NO_GROUNDED_BOTTOM_LINE = "The results couldn't be summarised reliably. Read the abstract's results.";
 
-function toPrimer(output: PrimerOutput, model: string, allowed: Set<string>): Primer {
+function toPrimer(output: PrimerOutput, model: string, allowed: Set<string>, abstractOnly: boolean): Primer {
   let dropped = 0;
   const clean = (text: string) => {
     const result = dropUngroundedSentences(text, allowed);
@@ -103,11 +103,21 @@ function toPrimer(output: PrimerOutput, model: string, allowed: Set<string>): Pr
     verdict: output.verdict,
     verdictReason,
     minutes: output.verdict === 'skip' ? 0 : output.minutes,
-    abstractOnly: true,
+    abstractOnly,
     droppedSentences: dropped,
     model,
     createdAt: new Date().toISOString(),
   };
+}
+
+interface PrimerRun<T extends PrimerOutput> {
+  schema: z.ZodType<T>;
+  schemaName: string;
+  system: string;
+  source: string;
+  abstractOnly: boolean;
+  calls: AiCallRecord[];
+  config: TaskModelConfig;
 }
 
 /**
@@ -120,28 +130,25 @@ function toPrimer(output: PrimerOutput, model: string, allowed: Set<string>): Pr
  *
  * Every call made is appended to `calls` (also when this throws).
  */
-export async function generatePrimer(
-  article: Pick<ArticleMetadata, 'title' | 'journal' | 'year' | 'abstract' | 'publicationTypes'>,
-  calls: AiCallRecord[] = [],
-  config: TaskModelConfig = getTaskModel('articlePrimer')
-): Promise<PrimerResult> {
+async function runPrimer<T extends PrimerOutput>(run: PrimerRun<T>): Promise<PrimerResult & { output: T }> {
+  const { schema, schemaName, system, source, abstractOnly, calls, config } = run;
   const { fallback, ...primary } = config;
-  const source = buildPrimerSource(article);
   const allowed = sourceNumberSet(source);
   const user = `<source>\n${source}\n</source>`;
 
-  let lastValid: { output: PrimerOutput; choice: ModelChoice; model: string } | null = null;
+  type Valid = { output: T; choice: ModelChoice; model: string };
+  let lastValid: Valid | null = null;
   let lastError: Error | null = null;
 
   /** One attempt; returns 'done' with a grounded primer, or why it failed. */
-  const attempt = async (choice: ModelChoice): Promise<PrimerResult | 'refusal' | 'failed'> => {
-    const result: StructuredResult<PrimerOutput> = await generateStructured({
+  const attempt = async (choice: ModelChoice): Promise<(PrimerResult & { output: T }) | 'refusal' | 'failed'> => {
+    const result: StructuredResult<T> = await generateStructured({
       task: 'articlePrimer',
       choice,
-      system: SYSTEM_PROMPT,
+      system,
       user,
-      schema: PrimerSchema,
-      schemaName: 'article_primer',
+      schema,
+      schemaName,
     });
     if (!result.ok) {
       calls.push(result.record);
@@ -155,7 +162,11 @@ export async function generatePrimer(
       return 'failed';
     }
     calls.push(result.record);
-    return { primer: toPrimer(result.data, result.record.model, allowed), servedBy: choice };
+    return {
+      primer: toPrimer(result.data, result.record.model, allowed, abstractOnly),
+      servedBy: choice,
+      output: result.data,
+    };
   };
 
   let outcome = await attempt(primary);
@@ -169,13 +180,97 @@ export async function generatePrimer(
     if (typeof outcome === 'object') return outcome;
   }
 
-  const valid = lastValid as { output: PrimerOutput; choice: ModelChoice; model: string } | null;
+  const valid = lastValid as Valid | null;
   if (valid) {
-    const primer = toPrimer(valid.output, valid.model, allowed);
+    const primer = toPrimer(valid.output, valid.model, allowed, abstractOnly);
     console.warn(`Primer kept after removing ${primer.droppedSentences} ungrounded sentence(s)`);
-    return { primer, servedBy: valid.choice };
+    return { primer, servedBy: valid.choice, output: valid.output };
   }
   const error: Error = lastError ?? new Error('No primer was generated');
   console.error('Primer generation failed:', error.message);
   throw error;
+}
+
+/** A primer from the article's abstract (see runPrimer for the model chain). */
+export async function generatePrimer(
+  article: Pick<ArticleMetadata, 'title' | 'journal' | 'year' | 'abstract' | 'publicationTypes'>,
+  calls: AiCallRecord[] = [],
+  config: TaskModelConfig = getTaskModel('articlePrimer')
+): Promise<PrimerResult> {
+  const { primer, servedBy } = await runPrimer({
+    schema: PrimerSchema,
+    schemaName: 'article_primer',
+    system: SYSTEM_PROMPT,
+    source: buildPrimerSource(article),
+    abstractOnly: true,
+    calls,
+    config,
+  });
+  return { primer, servedBy };
+}
+
+// ---------------------------------------------------------------------------
+// From an uploaded PDF: no PubMed record (or no abstract), so the primer is built
+// from the start of the full text, and the model also reads the title, journal
+// and year off the paper. [trust] Never cached: the PDF is private to the user.
+
+/** How much of the PDF's text the model sees: the abstract, introduction and usually the main results. */
+export const PDF_PRIMER_MAX_CHARS = 20_000;
+
+export const PdfPrimerSchema = PrimerSchema.extend({
+  title: z.string().describe("The article's title exactly as printed on the first page"),
+  journal: z.string().nullable().describe('The journal name if it is printed in the text, otherwise null'),
+  year: z
+    .number()
+    .int()
+    .nullable()
+    .describe('The publication year if it is printed in the text, otherwise null'),
+});
+
+export type PdfPrimerOutput = z.infer<typeof PdfPrimerSchema>;
+
+const PDF_SYSTEM_PROMPT = `${SYSTEM_PROMPT}
+
+The source is text extracted from the article's PDF (the first part of the paper, which may end mid-sentence). It may include running headers, footers, author lists and journal boilerplate: ignore those. Also give:
+- title: the article's title exactly as printed (not the journal name or a running header).
+- journal and year: only if printed in the text; otherwise null.`;
+
+/** The PDF's text, page by page, cut to what the model reads. */
+export function buildPdfPrimerSource(pages: string[], maxChars = PDF_PRIMER_MAX_CHARS): string {
+  const text = pages
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join('\n\n');
+  return text.length > maxChars ? text.slice(0, maxChars) : text;
+}
+
+export interface PdfPrimerResult extends PrimerResult {
+  title: string;
+  journal: string | null;
+  year: number | null;
+}
+
+/** A primer, plus the title, journal and year, from an uploaded PDF's text. */
+export async function generatePdfPrimer(
+  pages: string[],
+  calls: AiCallRecord[] = [],
+  config: TaskModelConfig = getTaskModel('articlePrimer')
+): Promise<PdfPrimerResult> {
+  const { primer, servedBy, output } = await runPrimer({
+    schema: PdfPrimerSchema,
+    schemaName: 'article_pdf_primer',
+    system: PDF_SYSTEM_PROMPT,
+    source: buildPdfPrimerSource(pages),
+    abstractOnly: false,
+    calls,
+    config,
+  });
+  const year = output.year && output.year >= 1800 && output.year <= new Date().getFullYear() + 1 ? output.year : null;
+  return {
+    primer,
+    servedBy,
+    title: output.title.replace(/\s+/g, ' ').trim(),
+    journal: output.journal?.replace(/\s+/g, ' ').trim() || null,
+    year,
+  };
 }

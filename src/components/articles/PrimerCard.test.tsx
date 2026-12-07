@@ -34,6 +34,11 @@ describe('PrimerCard', () => {
     expect(screen.getByText(/Every number was checked against the source\.$/)).toBeInTheDocument();
   });
 
+  it('says when the primer was built from the PDF', () => {
+    render(<PrimerCard primer={{ ...PRIMER, abstractOnly: false }} />);
+    expect(screen.getByText(/AI-generated from the PDF\./)).toBeInTheDocument();
+  });
+
   it('says when sentences were removed by the number check', () => {
     render(<PrimerCard primer={{ ...PRIMER, droppedSentences: 2 }} />);
     expect(screen.getByText(/2 sentences that didn't match were removed/)).toBeInTheDocument();

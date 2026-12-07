@@ -30,7 +30,7 @@ export default function PrimerCard({ primer }: { primer: Primer }) {
         )}
       </dl>
       <p className="text-xs text-gray-500 dark:text-gray-400">
-        AI-generated from the abstract. Every number was checked against the source
+        AI-generated from {primer.abstractOnly === false ? 'the PDF' : 'the abstract'}. Every number was checked against the source
         {primer.droppedSentences > 0
           ? `; ${primer.droppedSentences} sentence${primer.droppedSentences === 1 ? '' : 's'} that didn't match ${primer.droppedSentences === 1 ? 'was' : 'were'} removed.`
           : '.'}

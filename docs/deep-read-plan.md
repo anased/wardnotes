@@ -26,7 +26,7 @@ Wherever possible this reuses code that already exists. Those places are marked 
 
 **Data** (`add_article_reader.sql`): `article_annotations` (AI and user highlights, notes, questions, answers, rects, linked flashcard); `article_reads.pages`, `reader_note`, `highlights_at`, `highlights_model`; `article_guides` and `article_reads.sections` dropped. PDFs stay in the private `article-pdfs` bucket, one per user per article.
 
-**Routes.** `POST /api/articles` (intake + primer), `POST /api/articles/[id]/free-pdf`, `POST /api/articles/[id]/pdf` (read an upload; clears old AI highlights), `POST /api/articles/[id]/highlights`. Annotations, progress, status and notes are written from the client under RLS.
+**Routes.** `POST /api/articles` (intake + primer), `POST /api/articles/from-pdf` (intake from an uploaded PDF: finds the DOI on its first pages and uses the PubMed record if the title matches; otherwise, or when PubMed has no abstract, the primer, title, journal and year come from the PDF text, never cached), `POST /api/articles/[id]/free-pdf`, `POST /api/articles/[id]/pdf` (read an upload; clears old AI highlights), `POST /api/articles/[id]/highlights`. Annotations, progress, status and notes are written from the client under RLS.
 
 **Not shared** across users for now (to be decided with the app's sharing features).
 

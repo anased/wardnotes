@@ -2,7 +2,7 @@ import { AiRefusalError, AiValidationError } from '@/lib/ai/errors';
 import type { TaskModelConfig } from '@/lib/ai/models';
 import { generateStructured, type StructuredResult } from '@/lib/ai/providers';
 import type { AiCallRecord } from '@/lib/ai/usage';
-import { generatePrimer, type PrimerOutput } from './primer';
+import { buildPdfPrimerSource, generatePdfPrimer, generatePrimer, type PdfPrimerOutput, type PrimerOutput } from './primer';
 
 jest.mock('@/lib/ai/providers', () => ({ generateStructured: jest.fn() }));
 const mockGenerate = generateStructured as jest.MockedFunction<typeof generateStructured>;
@@ -131,5 +131,36 @@ describe('generatePrimer', () => {
     const calls: AiCallRecord[] = [];
     await generatePrimer(ARTICLE, calls, CONFIG);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('generatePdfPrimer', () => {
+  const PAGES = [
+    'Example Journal 2018\nDrug A in Example Disease\nWe randomly assigned 1,000 adults.',
+    'Events occurred in 5.0% vs 6.5% (HR 0.75; 95% CI, 0.59 to 0.95).',
+  ];
+  const PDF_GOOD: PdfPrimerOutput = { ...GOOD, title: '  Drug A in\nExample Disease ', journal: 'Example Journal', year: 2018 };
+
+  it('builds the primer from the PDF text and reads the title, journal and year', async () => {
+    mockGenerate.mockResolvedValueOnce({ ok: true, data: PDF_GOOD, record: record('cheap') } as StructuredResult<PrimerOutput>);
+    const result = await generatePdfPrimer(PAGES, [], CONFIG);
+    expect(result).toMatchObject({ title: 'Drug A in Example Disease', journal: 'Example Journal', year: 2018 });
+    expect(result.primer).toMatchObject({ abstractOnly: false, droppedSentences: 0, verdict: 'read' });
+    expect(mockGenerate.mock.calls[0][0].user).toContain('HR 0.75');
+  });
+
+  it('drops an implausible year and an empty journal', async () => {
+    mockGenerate.mockResolvedValueOnce({
+      ok: true,
+      data: { ...PDF_GOOD, journal: ' ', year: 1066 },
+      record: record('cheap'),
+    } as StructuredResult<PrimerOutput>);
+    const result = await generatePdfPrimer(PAGES, [], CONFIG);
+    expect(result.journal).toBeNull();
+    expect(result.year).toBeNull();
+  });
+
+  it('cuts the source to the first part of the paper', () => {
+    expect(buildPdfPrimerSource(['abc', '', 'defgh'], 6)).toBe('abc\n\nd');
   });
 });

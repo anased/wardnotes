@@ -93,6 +93,21 @@ describe('getArticleSummary', () => {
     expect(deps.checkRateLimit).not.toHaveBeenCalled();
   });
 
+  it('builds the primer another way when there is no abstract, without caching it', async () => {
+    const fromPdf = { ...PRIMER, abstractOnly: false };
+    const primerWithoutAbstract = jest.fn().mockResolvedValue(fromPdf);
+    const deps = setup(null, {
+      fetchRecord: jest.fn().mockResolvedValue({ ...RECORD, abstract: '' }),
+      primerWithoutAbstract,
+    });
+    const result = await getArticleSummary('123', deps);
+    expect(result).toMatchObject({ primer: fromPdf, primerCached: false });
+    expect(primerWithoutAbstract).toHaveBeenCalledWith(expect.objectContaining({ pmid: '123', abstract: '' }));
+    expect(deps.checkRateLimit).toHaveBeenCalled();
+    expect(deps.makePrimer).not.toHaveBeenCalled();
+    expect(deps.cache.put).not.toHaveBeenCalled();
+  });
+
   it('stops at the rate limit without calling the model', async () => {
     const deps = setup(null, { checkRateLimit: jest.fn().mockRejectedValue(new PrimerRateLimitError(50)) });
     await expect(getArticleSummary('123', deps)).rejects.toBeInstanceOf(PrimerRateLimitError);

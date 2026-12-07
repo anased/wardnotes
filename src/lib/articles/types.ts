@@ -40,7 +40,7 @@ export interface Primer {
   verdictReason: string;
   /** Minutes the recommended approach takes (0 for skip). */
   minutes: number;
-  /** Built from the abstract only (always true until full text arrives in phase 2). */
+  /** Built from the abstract only; false when built from an uploaded PDF's text. */
   abstractOnly: boolean;
   /** Sentences removed because they held a number not found in the source. */
   droppedSentences: number;
