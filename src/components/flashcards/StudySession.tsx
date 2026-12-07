@@ -1,5 +1,6 @@
 // src/components/flashcards/StudySession.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { PauseIcon } from '@heroicons/react/24/outline';
 import Button from '@/components/ui/Button';
 import { FlashcardView } from './FlashcardView';
 import { FlashcardService } from '@/services/flashcard';
@@ -170,6 +171,13 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
     onSessionPause();
   }, [sessionId, reviewStats, startTime, onSessionPause]);
 
+  // While a session is open, phones hide the bottom tab bar (see globals.css)
+  // so the fixed Show Answer / rating bar can take its place.
+  useEffect(() => {
+    document.body.classList.add('study-session-active');
+    return () => document.body.classList.remove('study-session-active');
+  }, []);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
@@ -222,14 +230,16 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
     );
   }
 
-  const progress = Math.round(((currentIndex + 1) / studyCards.length) * 100);
+  // Progress counts cards already rated, so it starts at 0%.
+  const progress = Math.round((reviewStats.total / studyCards.length) * 100);
 
   return (
-    <div className="max-w-4xl mx-auto p-4">
+    // Phones: extra bottom padding so the card can scroll clear of the fixed action bar.
+    <div className="max-w-4xl mx-auto p-4 pb-40 md:pb-4">
       {/* Header */}
       <div className="mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="min-w-0">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
               Study Session{noteTitle ? ` - ${noteTitle}` : deck ? ` - ${deck.name}` : ''}
             </h2>
@@ -245,8 +255,12 @@ export function StudySession({ deck, noteId, noteTitle, cards, onSessionComplete
           <Button
             onClick={handlePauseSession}
             variant="outline"
+            aria-label="Pause Session"
+            className="shrink-0 whitespace-nowrap max-md:inline-flex max-md:items-center max-md:gap-1.5 max-md:px-3 max-md:py-1.5 max-md:text-sm"
           >
-            Pause Session
+            <PauseIcon className="w-4 h-4 md:hidden" aria-hidden="true" />
+            <span className="md:hidden">Pause</span>
+            <span className="hidden md:inline">Pause Session</span>
           </Button>
         </div>
 

@@ -170,3 +170,11 @@
 .wn-reader .textLayer {
   z-index: 2;
 }
+
+/* Flashcard study session: on phones the bottom tab bar gives way to the
+   session's own fixed Show Answer / rating bar (added by StudySession). */
+@media (max-width: 767px) {
+  body.study-session-active .mobile-nav {
+    display: none;
+  }
+}

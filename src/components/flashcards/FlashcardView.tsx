@@ -1,7 +1,17 @@
 // src/components/flashcards/FlashcardView.tsx
-import React, { useState } from 'react';
+import React from 'react';
 import Button from '@/components/ui/Button';
 import type { Flashcard, ReviewQuality } from '@/types/flashcard';
+
+// About two lines of text-lg on a ~390px phone. Longer text is left-aligned
+// there, since centered multi-line paragraphs are hard to read.
+const SHORT_TEXT_MAX_CHARS = 80;
+
+/** Phones: center short text, left-align longer text. Desktop stays centered. */
+function mobileAlignClass(text: string | null | undefined): string {
+  const plain = (text ?? '').replace(/\{\{c\d+::(.*?)(?:::.*?)?\}\}/g, '$1').trim();
+  return plain.length > SHORT_TEXT_MAX_CHARS ? 'max-md:text-left' : '';
+}
 
 interface FlashcardViewProps {
   flashcard: Flashcard;
@@ -33,7 +43,7 @@ export function FlashcardView({
       
       return (
         <div 
-          className="text-lg leading-relaxed"
+          className="text-lg leading-relaxed max-md:text-left"
           dangerouslySetInnerHTML={{ __html: withAnswers }} 
         />
       );
@@ -63,7 +73,7 @@ export function FlashcardView({
       
       return (
         <div 
-          className="text-lg leading-relaxed"
+          className={`text-lg leading-relaxed ${mobileAlignClass(flashcard.cloze_content)}`}
           dangerouslySetInnerHTML={{ __html: processedContent }} 
         />
       );
@@ -75,17 +85,19 @@ export function FlashcardView({
       <div className="text-lg leading-relaxed">
         {showAnswer ? (
           <div>
-            <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded">
+            <div className={`mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded ${mobileAlignClass(flashcard.front_content)}`}>
               <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">Question:</div>
               {flashcard.front_content}
             </div>
-            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded">
+            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded max-md:text-left">
               <div className="text-sm text-blue-600 dark:text-blue-400 mb-2">Answer:</div>
               {flashcard.back_content}
             </div>
           </div>
         ) : (
-          flashcard.front_content
+          <div className={mobileAlignClass(flashcard.front_content)}>
+            {flashcard.front_content}
+          </div>
         )}
       </div>
     );
@@ -115,22 +127,24 @@ export function FlashcardView({
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-col items-center space-y-4">
+        {/* Action Buttons: on phones a bar fixed to the bottom of the screen
+            (the tab bar is hidden during a session), inline in the card on desktop. */}
+        <div className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:border-t max-md:border-gray-200 max-md:bg-white max-md:px-4 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:shadow-[0_-4px_12px_rgba(0,0,0,0.06)] max-md:dark:border-gray-700 max-md:dark:bg-gray-800">
+        <div className="flex flex-col items-center space-y-4 max-md:mx-auto max-md:max-w-2xl">
           {!showAnswer ? (
             <Button
               onClick={onShowAnswer}
               disabled={isLoading}
-              className="w-full max-w-xs"
+              className="w-full max-w-xs max-md:max-w-none max-md:min-h-[44px]"
             >
               Show Answer
             </Button>
           ) : (
-            <div className="w-full space-y-3">
-              <div className="text-sm text-gray-600 dark:text-gray-400 text-center mb-3">
+            <div className="w-full space-y-3 max-md:space-y-2">
+              <div className="text-sm text-gray-600 dark:text-gray-400 text-center mb-3 max-md:mb-0 max-md:text-xs">
                 How well did you know this?
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-md:grid-cols-4 [&>button]:max-md:min-h-[44px] [&>button]:max-md:px-2">
                 <Button
                   onClick={() => onSubmitReview(0)}
                   disabled={isLoading}
@@ -167,14 +181,16 @@ export function FlashcardView({
             </div>
           )}
         </div>
+        </div>
 
-        {/* Keyboard Shortcuts Help */}
+        {/* Keyboard Shortcuts Help: phones only show it with a mouse/trackpad,
+            since touch devices have no keyboard shortcuts. */}
         {!showAnswer ? (
-          <div className="text-xs text-gray-400 text-center mt-4">
+          <div className="text-xs text-gray-400 text-center mt-4 max-md:hidden max-md:[@media(hover:hover)_and_(pointer:fine)]:block">
             Press Space or Enter to show answer
           </div>
         ) : (
-          <div className="text-xs text-gray-400 text-center mt-4">
+          <div className="text-xs text-gray-400 text-center mt-4 max-md:hidden max-md:[@media(hover:hover)_and_(pointer:fine)]:block">
             Press 1-4 for rating or use buttons above
           </div>
         )}
