@@ -280,6 +280,7 @@ function NotesLibrary() {
 
   const hasActiveFilters = hasFieldFilters(filters);
   const selectedTopic = filters.topic ? topicGraph.byId.get(filters.topic) : undefined;
+  const onlyTopicFilter = !!filters.topic && !filters.status && filters.tags.length === 0;
   const topicHasSubtopics = !!filters.topic && (topicGraph.children.get(filters.topic)?.length ?? 0) > 0;
   const loading = authLoading || notesLoading || isSearching;
 
@@ -463,11 +464,43 @@ function NotesLibrary() {
   return (
     <PageContainer title="Library">
       <div className="grid gap-6">
-        {/* Topic tree: a sidebar on large screens, a collapsible panel on small ones.
-            Topics open their page (which links back here, filtered). */}
-        <TopicSidebar selectedId={filters.topic || null} />
+        {/* Topic tree: a sidebar on large screens, a collapsible panel on tablets
+            (topics open their page, which links back here, filtered), and a
+            bottom sheet on phones that filters this page. */}
+        <TopicSidebar
+          selectedId={filters.topic || null}
+          onSelectInSheet={(id) => updateFilters({ topic: id ?? '' })}
+        />
 
         <div className="space-y-6 min-w-0">
+          {/* Phones: the selected topic, above the content type row */}
+          {filters.topic && (
+            <div className="flex md:hidden">
+              <div className="inline-flex items-center max-w-full h-9 gap-1 pl-3.5 pr-1 text-sm rounded-full bg-primary-100 dark:bg-primary-900/60">
+                <span className="min-w-0 truncate">
+                  <span className="text-primary-700 dark:text-primary-300">Topic: </span>
+                  <Link
+                    href={`/topics/${filters.topic}`}
+                    className="font-medium underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  >
+                    {selectedTopic?.name ?? 'Unknown topic'}
+                  </Link>
+                  {topicHasSubtopics && (
+                    <span className="text-primary-700 dark:text-primary-300"> + subtopics</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateFilters({ topic: '' })}
+                  aria-label="Remove topic filter"
+                  className="inline-flex items-center justify-center flex-shrink-0 w-8 h-8 text-lg leading-none rounded-full text-primary-600 hover:bg-primary-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300 dark:hover:bg-primary-800"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Content type */}
           <div role="group" aria-label="Filter by content type" className="flex flex-wrap gap-2">
             {(['', ...CONTENT_TYPES] as const).map((type) => {
@@ -535,12 +568,13 @@ function NotesLibrary() {
 
           {/* Filter indicators */}
           {hasActiveFilters && (
-            <div className="flex flex-wrap items-center gap-2">
+            // On phones the topic has its own chip above; hide the row when it's the only filter
+            <div className={`${onlyTopicFilter ? 'hidden md:flex' : 'flex'} flex-wrap items-center gap-2`}>
               <span className="text-sm text-gray-600 dark:text-gray-400">
                 Filtering by:
               </span>
               {filters.topic && (
-                <div className="flex items-center px-3 py-1 text-sm rounded-full bg-primary-100 dark:bg-primary-900/60">
+                <div className="hidden md:flex items-center px-3 py-1 text-sm rounded-full bg-primary-100 dark:bg-primary-900/60">
                   <span>
                     Topic:{' '}
                     <Link

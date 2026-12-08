@@ -7,9 +7,20 @@ export default function MobileNav() {
   const pathname = usePathname();
   const { isPremium } = useSubscription();
 
+  // Topic and trial pages are browsed from the Library (its topic tree), so
+  // they keep the Library tab lit, like note pages do.
+  const inLibrary =
+    !!pathname &&
+    pathname !== '/notes/new' &&
+    ['/notes', '/topics', '/trials'].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
   return (
     <nav className="mobile-nav">
-      <Link href="/notes" className={`mobile-nav-item ${pathname?.startsWith('/notes') && pathname !== '/notes/new' ? 'active' : ''}`}>
+      <Link
+        href="/notes"
+        aria-current={inLibrary ? 'page' : undefined}
+        className={`mobile-nav-item ${inLibrary ? 'active' : ''}`}
+      >
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
         </svg>

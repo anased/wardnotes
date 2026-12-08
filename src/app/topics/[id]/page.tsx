@@ -305,7 +305,9 @@ export default function TopicPage() {
                 >
                   <Button variant="outline" className="inline-flex items-center">
                     <FolderIcon className="w-4 h-4 mr-2" />
-                    View in Library
+                    {/* Phones already show Library as the current tab here */}
+                    <span className="md:hidden">Show all items</span>
+                    <span className="hidden md:inline">View in Library</span>
                   </Button>
                 </Link>
                 <Button variant="outline" onClick={() => setShowEdit(true)} className="inline-flex items-center">
