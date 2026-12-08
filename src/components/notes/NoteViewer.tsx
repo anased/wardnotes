@@ -272,6 +272,7 @@ export default function NoteViewer({ note }: NoteViewerProps) {
                 Cancel
               </Button>
               <Button
+                variant="danger"
                 onClick={handleDelete}
                 isLoading={isDeleting}
               >

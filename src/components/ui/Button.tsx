@@ -2,7 +2,7 @@ import { ButtonHTMLAttributes, ReactNode } from 'react';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'outline';
+  variant?: 'primary' | 'secondary' | 'outline' | 'danger';
   fullWidth?: boolean;
   isLoading?: boolean;
 }
@@ -20,7 +20,9 @@ export default function Button({
   const variantClasses = {
     primary: 'bg-primary-600 hover:bg-primary-700 text-white',
     secondary: 'bg-secondary-600 hover:bg-secondary-700 text-white',
-    outline: 'border border-gray-300 hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
+    outline: 'border border-gray-300 hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300',
+    // Destructive confirmations (e.g. "Delete" in a delete dialog)
+    danger: 'bg-red-600 hover:bg-red-700 text-white dark:bg-red-600 dark:hover:bg-red-500'
   };
 
   // Base button styles that apply to all buttons
