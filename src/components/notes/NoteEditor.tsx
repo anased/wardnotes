@@ -18,6 +18,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { useCallback, useState, useMemo, useRef } from 'react';
 import type { EditorView } from '@tiptap/pm/view';
 import { uploadNoteImage } from '@/lib/utils/imageUpload';
+import { normalizeListParagraphs } from '@/lib/utils/markdownToTiptap';
 import { /* BoldIcon, ItalicIcon, UnderlineIcon, ListBulletIcon */ } from '@heroicons/react/24/outline';
 
 // Selection information interface
@@ -67,13 +68,17 @@ interface NoteEditorProps {
 }
 
 export default function NoteEditor({
-  content,
+  content: rawContent,
   onChange,
   editable = true,
   placeholder = 'Start writing your medical note...',
   onSelectionChange,
   toolbarEnd,
 }: NoteEditorProps) {
+  // Older notes can hold "- item" lines as plain paragraphs; show them as real
+  // lists. This only changes what is rendered: stored content is untouched
+  // until the note is edited and saved.
+  const content = useMemo(() => normalizeListParagraphs(rawContent), [rawContent]);
   const [showLinkMenu, setShowLinkMenu] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
 
@@ -318,7 +323,13 @@ export default function NoteEditor({
   };
 
   return (
-    <div className="note-editor border border-gray-300 rounded-lg dark:border-gray-700">
+    // Read-only on small screens: no inner border or padding, so the note body
+    // uses the full width of the card it sits in.
+    <div
+      className={`note-editor rounded-lg border-gray-300 dark:border-gray-700 ${
+        editable ? 'border' : 'md:border'
+      }`}
+    >
       {editable && (
         <div className="flex flex-wrap items-center gap-1 p-2 border-b border-gray-200 rounded-t-lg dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
           <div className="flex flex-wrap items-center gap-1">
@@ -533,7 +544,7 @@ export default function NoteEditor({
         </div>
       )}
       
-      <div className="p-4 overflow-x-auto">
+      <div className={`overflow-x-auto ${editable ? 'p-4' : 'md:p-4'}`}>
         <EditorContent editor={editor} className="min-h-[200px] prose dark:prose-invert max-w-none" />
       </div>
     </div>

@@ -18,6 +18,8 @@ import { FlashcardIntegrationButton } from './FlashcardIntegrationButton';
 import NoteFlashcardsSection from './NoteFlashcardsSection';
 import SelectionFloatingButton from './SelectionFloatingButton';
 import RelatedNotes from './RelatedNotes';
+import NoteActionsMenu from './NoteActionsMenu';
+import { useQuota } from '@/lib/hooks/useQuota';
 import NoteTopicChips from '../topics/NoteTopicChips';
 import LinksSection from '../links/LinksSection';
 import { CreateFlashcardModal } from '../flashcards/CreateFlashCardModal';
@@ -37,6 +39,9 @@ export default function NoteViewer({ note }: NoteViewerProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showFlashcardModal, setShowFlashcardModal] = useState(false);
+  // "Generate Flashcards" opened from the small-screen ⋯ menu
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const { refreshQuota } = useQuota();
 
   // Manual flashcard creation state
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
@@ -130,7 +135,23 @@ export default function NoteViewer({ note }: NoteViewerProps) {
           <NoteTopicChips noteId={note.id} />
         </div>
         
-        <div className="flex space-x-3">
+        {/* Small screens: Edit stays visible; everything else is in the ⋯ menu */}
+        <div className="flex items-center gap-2 md:hidden">
+          <Button variant="outline" onClick={handleEdit} className="inline-flex items-center h-10">
+            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            Edit
+          </Button>
+          <NoteActionsMenu
+            noteTitle={note.title}
+            onGenerateFlashcards={() => setShowGenerateModal(true)}
+            onAnkiExport={() => setShowFlashcardModal(true)}
+            onDelete={() => setShowDeleteConfirm(true)}
+          />
+        </div>
+
+        <div className="hidden md:flex space-x-3">
           {/* Enhanced Flashcard Integration Button */}
           <FlashcardIntegrationButton 
             noteId={note.id}
@@ -261,6 +282,17 @@ export default function NoteViewer({ note }: NoteViewerProps) {
         </div>
       )}
       
+      {/* Generate Flashcards from the small-screen menu */}
+      {showGenerateModal && (
+        <EnhancedFlashcardGeneratorModal
+          isOpen={showGenerateModal}
+          onClose={() => setShowGenerateModal(false)}
+          noteId={note.id}
+          noteTitle={note.title}
+          onSuccess={refreshQuota}
+        />
+      )}
+
       {/* Flashcard Generator Modal - only shown for premium users */}
       {showFlashcardModal && (
         <EnhancedFlashcardGeneratorModal
