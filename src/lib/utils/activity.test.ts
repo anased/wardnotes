@@ -4,14 +4,14 @@ const row = (date: string, notes_count = 1, streak_days = 1) => ({ date, notes_c
 
 describe('activityRange', () => {
   it('covers both the month so far and the last 7 days', () => {
-    expect(activityRange(new Date('2026-12-07T10:00:00Z'))).toEqual({ startDate: '2026-12-01', endDate: '2026-12-07' });
-    expect(activityRange(new Date('2026-12-03T10:00:00Z'))).toEqual({ startDate: '2026-11-27', endDate: '2026-12-03' });
+    expect(activityRange(new Date(2026, 11, 7, 10))).toEqual({ startDate: '2026-12-01', endDate: '2026-12-07' });
+    expect(activityRange(new Date(2026, 11, 3, 10))).toEqual({ startDate: '2026-11-27', endDate: '2026-12-03' });
   });
 });
 
 describe('summarizeActivity', () => {
   // The reported case: Monday Dec 7, notes on Tue Dec 1 and Thu Dec 3 only.
-  const now = new Date('2026-12-07T15:00:00Z');
+  const now = new Date(2026, 11, 7, 15);
   const rows = [row('2026-12-01'), row('2026-12-03', 2)];
 
   it('shows recent activity in the 7-day window even across a week boundary', () => {
@@ -44,9 +44,24 @@ describe('summarizeActivity', () => {
     expect(s.todayCount).toBe(3);
   });
 
-  it('uses UTC day keys regardless of the timestamp format returned', () => {
+  it('accepts timestamp-shaped dates', () => {
     const s = summarizeActivity([{ date: '2026-12-07T00:00:00+00:00', notes_count: 1 }], now);
     expect(s.todayCount).toBe(1);
+  });
+
+  it('treats a late-evening "now" as still today on the local calendar', () => {
+    const lateEvening = new Date(2026, 11, 7, 23, 30);
+    const s = summarizeActivity([row('2026-12-07', 1, 3)], lateEvening);
+    expect(s.todayCount).toBe(1);
+    expect(s.currentStreak).toBe(3);
+  });
+
+  it('counts calendar days across a DST change', () => {
+    // US DST ends Nov 1 2026; every zone still sees 7 distinct days.
+    const s = summarizeActivity([], new Date(2026, 10, 4, 12));
+    expect(s.last7Days.map((d) => d.date)).toEqual([
+      '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04',
+    ]);
   });
 
   it('falls back to the generic copy when nothing happened in the last week', () => {

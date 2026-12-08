@@ -412,45 +412,62 @@ export const getTagUsage = async (): Promise<TagUsage[]> => {
   return tags.map((tag) => ({ id: tag.id, name: tag.name, note_count: null }));
 };
 
+/** One local calendar day with at least one note (from get_note_activity). */
 export type DailyActivity = {
-  id: string;
-  user_id: string;
+  /** YYYY-MM-DD in the user's time zone. */
   date: string;
   notes_count: number;
+  /** Consecutive active days ending on this day, over the user's whole history. */
   streak_days: number;
-  created_at: string;
-  updated_at: string;
 };
 
-// Get current streak for a user. A streak stays alive through yesterday (you
-// have until the end of today to extend it), so this can't just read today's
-// row. Same computation the learning tracker uses.
+/** The device's IANA time zone, e.g. "America/New_York"; UTC if unavailable. */
+export const userTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+// Activity for a range of local days, bucketed by the database in the user's
+// time zone (see migrations/local_time_activity.sql).
+export const getActivityForDateRange = async (startDate: string, endDate: string): Promise<DailyActivity[]> => {
+  const call = (tz: string) =>
+    supabase.rpc('get_note_activity', { p_tz: tz, p_start: startDate, p_end: endDate });
+
+  const tz = userTimeZone();
+  let { data, error } = await call(tz);
+  // 22023: Postgres doesn't know this zone name. UTC beats showing nothing.
+  if (error?.code === '22023' && tz !== 'UTC') {
+    console.warn(`Time zone "${tz}" not recognised by the database; using UTC`);
+    ({ data, error } = await call('UTC'));
+  }
+
+  if (error) {
+    console.error('Error fetching activity for date range:', error);
+    throw error;
+  }
+
+  return ((data ?? []) as Array<{ day: string; notes_count: number; streak_days: number }>).map((row) => ({
+    date: row.day,
+    notes_count: row.notes_count,
+    streak_days: row.streak_days,
+  }));
+};
+
+// Current streak. A streak stays alive through yesterday (you have until the
+// end of today to extend it), so this reads both days; streak_days covers the
+// rest of the history. Same computation the learning tracker uses.
 export const getCurrentStreak = async (): Promise<number> => {
   const now = new Date();
   const rows = await getActivityForDateRange(dateKey(addDays(now, -1)), dateKey(now));
   return summarizeActivity(rows, now).currentStreak;
 };
 
-// Get activity for a date range
-export const getActivityForDateRange = async (startDate: string, endDate: string): Promise<DailyActivity[]> => {
-  const { data, error } = await supabase
-    .from('daily_activity')
-    .select('*')
-    .gte('date', startDate)
-    .lte('date', endDate)
-    .order('date', { ascending: true });
-    
-  if (error) {
-    console.error('Error fetching activity for date range:', error);
-    throw error;
-  }
-  
-  return data as DailyActivity[];
-};
-
 // Everything the streak UI needs (month so far + last 7 days) in one query, so
 // the streak, the 7-day chart and the calendar all read the same rows.
-// Dates are UTC days; see src/lib/utils/activity.ts.
+// Dates are local days; see src/lib/utils/activity.ts.
 export const getRecentActivity = async (now: Date = new Date()): Promise<DailyActivity[]> => {
   const { startDate, endDate } = activityRange(now);
   return getActivityForDateRange(startDate, endDate);

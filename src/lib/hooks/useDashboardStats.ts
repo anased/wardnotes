@@ -28,7 +28,7 @@ export function useDashboardStats(enabled = true): DashboardStats {
     const now = new Date();
     const monday = startOfWeek(now);
     const sunday = new Date(monday);
-    sunday.setUTCDate(monday.getUTCDate() + 6);
+    sunday.setDate(monday.getDate() + 6);
 
     const [due, streak, week] = await Promise.allSettled([
       FlashcardService.getDueCount(),

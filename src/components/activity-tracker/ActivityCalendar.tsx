@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import { ActivityRow, activityByDate } from '@/lib/utils/activity';
 
 interface ActivityCalendarProps {
-  /** daily_activity rows; their dates are UTC days (see lib/utils/activity). */
+  /** Activity rows; their dates are local days (see lib/utils/activity). */
   activity: ActivityRow[];
   /** "Now" for picking the month; pass the time the rows were fetched. */
   now?: Date;
@@ -15,15 +15,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export default function ActivityCalendar({ activity, now }: ActivityCalendarProps) {
   const today = now ?? new Date();
-  const year = today.getUTCFullYear();
-  const month = today.getUTCMonth();
+  const year = today.getFullYear();
+  const month = today.getMonth();
 
-  // Generate calendar data. Everything is in UTC to match daily_activity.date:
-  // parsing '2026-12-01' with new Date() and reading local getDate() used to
-  // shift highlighted days by one west of UTC.
+  // Rows are keyed by local YYYY-MM-DD; look each day of the month up by key
+  // rather than parsing row dates (new Date('2026-12-01') is UTC midnight).
   const calendarData = useMemo(() => {
-    const startingDayOfWeek = new Date(Date.UTC(year, month, 1)).getUTCDay(); // 0 = Sunday
-    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const startingDayOfWeek = new Date(year, month, 1).getDay(); // 0 = Sunday
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
     const byDate = activityByDate(activity);
     const activityMap = new Map<string, ActivityRow>();
     for (let i = 1; i <= daysInMonth; i++) {
@@ -69,7 +68,7 @@ export default function ActivityCalendar({ activity, now }: ActivityCalendarProp
     return weeks;
   }, [activity, year, month]);
   
-  const monthName = new Date(Date.UTC(year, month, 1)).toLocaleString('default', { month: 'long', timeZone: 'UTC' });
+  const monthName = new Date(year, month, 1).toLocaleString('default', { month: 'long' });
 
   return (
     <div className="activity-calendar">

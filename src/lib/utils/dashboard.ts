@@ -9,16 +9,21 @@ export function reviewMinutes(cards: number): number {
   return Math.max(1, Math.round((cards * SECONDS_PER_CARD) / 60));
 }
 
-/** YYYY-MM-DD in UTC, the format daily_activity.date is read and written in. */
+/**
+ * YYYY-MM-DD of `date` in the device's local time zone. Activity days come from
+ * get_note_activity(), which buckets notes in that same zone, so "today" here
+ * and "today" in the data always agree.
+ */
 export function dateKey(date: Date): string {
-  return date.toISOString().split('T')[0];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Monday 00:00 (UTC) of the week containing `date`. */
+/** Local midnight on the Monday of the week containing `date`. */
 export function startOfWeek(date: Date): Date {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const daysSinceMonday = (d.getUTCDay() + 6) % 7;
-  d.setUTCDate(d.getUTCDate() - daysSinceMonday);
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysSinceMonday = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - daysSinceMonday);
   return d;
 }
 
@@ -46,7 +51,7 @@ export function buildWeek(now: Date, activeDates: Iterable<string>): WeekDay[] {
   const today = dateKey(now);
   return DAY_LABELS.map((label, i) => {
     const d = new Date(monday);
-    d.setUTCDate(monday.getUTCDate() + i);
+    d.setDate(monday.getDate() + i);
     const key = dateKey(d);
     return {
       label,

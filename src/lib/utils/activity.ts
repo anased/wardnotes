@@ -4,12 +4,11 @@
 // shows (streak, today's count, last 7 days, month calendar, last active day),
 // so those views can't disagree with each other.
 //
-// Time zones: daily_activity.date is a DATE written by the update_daily_activity
-// trigger from the database's CURRENT_DATE, i.e. a UTC calendar day. Every key
-// here is therefore a UTC YYYY-MM-DD, and "today" means today in UTC. Never
-// parse a row's date with `new Date('YYYY-MM-DD')` and then read local
-// getDate()/getMonth(): that parses as UTC midnight and shifts to the previous
-// day anywhere west of UTC.
+// Time zones: rows come from get_note_activity(), which buckets notes in the
+// device's IANA time zone, so every key here is a *local* YYYY-MM-DD and
+// "today" is today on the user's own calendar. Build and read dates with local
+// getters (getDate, setDate, …); never parse a key with new Date('YYYY-MM-DD'),
+// which means UTC midnight and lands on the previous day west of UTC.
 
 import { dateKey } from './dashboard';
 
@@ -20,7 +19,7 @@ export interface ActivityRow {
 }
 
 export interface ActivityDay {
-  /** UTC YYYY-MM-DD */
+  /** Local YYYY-MM-DD */
   date: string;
   count: number;
 }
@@ -28,7 +27,7 @@ export interface ActivityDay {
 export interface ActivitySummary {
   currentStreak: number;
   todayCount: number;
-  /** Most recent UTC day with at least one note, within the rows given. */
+  /** Most recent local day with at least one note, within the rows given. */
   lastActiveDate: string | null;
   /** The 7 days ending today (oldest first), zero-filled. */
   last7Days: ActivityDay[];
@@ -37,13 +36,13 @@ export interface ActivitySummary {
 
 /** Days to fetch so the summary, the 7-day chart and the month calendar share one query. */
 export function activityRange(now: Date): { startDate: string; endDate: string } {
-  const sixDaysAgo = addDays(utcMidnight(now), -6);
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const sixDaysAgo = addDays(startOfDay(now), -6);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const start = sixDaysAgo < monthStart ? sixDaysAgo : monthStart;
   return { startDate: dateKey(start), endDate: dateKey(now) };
 }
 
-/** Map of UTC day key → notes that day (only days with notes). */
+/** Map of local day key → notes that day (only days with notes). */
 export function activityByDate(rows: ActivityRow[]): Map<string, ActivityRow> {
   const map = new Map<string, ActivityRow>();
   for (const row of rows) {
@@ -54,7 +53,7 @@ export function activityByDate(rows: ActivityRow[]): Map<string, ActivityRow> {
 
 export function summarizeActivity(rows: ActivityRow[], now: Date): ActivitySummary {
   const byDate = activityByDate(rows);
-  const today = utcMidnight(now);
+  const today = startOfDay(now);
   const todayKey = dateKey(today);
 
   const last7Days: ActivityDay[] = [];
@@ -112,26 +111,31 @@ export function streakMessage(summary: ActivitySummary, now: Date, locale?: stri
   if (currentStreak > 0) {
     return `You have a ${days(currentStreak)} streak going. Don't break the chain: create a note today!`;
   }
-  if (lastActiveDate && lastActiveDate >= dateKey(addDays(utcMidnight(now), -6))) {
+  if (lastActiveDate && lastActiveDate >= dateKey(addDays(startOfDay(now), -6))) {
     return `Your streak reset. You last added a note on ${formatDayKey(lastActiveDate, locale)}. Start a new one today!`;
   }
   return "You haven't created any notes recently. Start your streak today!";
 }
 
-/** "Dec 3" for a UTC day key, formatted in UTC so it's never shifted a day. */
+/** "Dec 3" for a local day key. */
 export function formatDayKey(key: string, locale?: string, opts?: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', ...opts, timeZone: 'UTC' }).format(
-    new Date(`${key}T00:00:00Z`)
-  );
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', ...opts }).format(parseDayKey(key));
 }
 
-export function utcMidnight(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+/** Local midnight of a YYYY-MM-DD key. */
+export function parseDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
 }
 
+export function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Calendar-day arithmetic in local time (DST-safe: 23/25-hour days still count as one). */
 export function addDays(date: Date, days: number): Date {
   const d = new Date(date);
-  d.setUTCDate(d.getUTCDate() + days);
+  d.setDate(d.getDate() + days);
   return d;
 }
 
