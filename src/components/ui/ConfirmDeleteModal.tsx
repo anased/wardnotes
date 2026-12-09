@@ -35,6 +35,7 @@ export default function ConfirmDeleteModal({ isOpen, onClose, title, children, o
           Cancel
         </Button>
         <Button
+          variant="danger"
           isLoading={deleting}
           onClick={async () => {
             try {
